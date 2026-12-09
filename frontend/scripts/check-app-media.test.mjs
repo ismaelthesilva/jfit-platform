@@ -72,9 +72,9 @@ describe('check-app-media', () => {
     expect(p).toMatch(/5 of 5 animations .* missing \(the bundle asks for \.mp4; a release folder of WebP needs VITE_CLIP_EXT=webp\)/)
   })
 
-  it('names the drawings that are missing, a female twin included', () => {
+  it('allows exercises without media of their own: the app shows its neutral tile for them', () => {
     const files = [...STILLS, ...clipsOf('.webp')].filter(f => f !== 'exercise-media/clip/9001.webp')
-    expect(run(files)).toEqual(['exercise-media/clip/: 1 of 5 animations the app asks for are missing: 9001.webp'])
+    expect(run(files)).toEqual([])
   })
 
   it('fails when the built-in size the bundle claims is not the size it carries', () => {

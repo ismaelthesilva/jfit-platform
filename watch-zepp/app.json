@@ -2,15 +2,15 @@
   "configVersion": "v3",
   "app": {
     "appId": 9990145,
-    "appName": "openGym",
+    "appName": "jFit",
     "appType": "app",
     "version": {
       "code": 10405,
       "name": "1.4.5"
     },
     "icon": "icon.png",
-    "vender": "openGym",
-    "description": "openGym on your wrist: start a routine, log sets with the crown, rest with a ring. Pairs with your own openGym server."
+    "vender": "jFit",
+    "description": "jFit on your wrist: start a routine, log sets with the crown, rest with a ring. Pairs with your own jFit server."
   },
   "permissions": [
     "data:os.device.info",
@@ -38,7 +38,7 @@
             {
               "path": "app-widget/index",
               "icon": "icon.png",
-              "name": "openGym",
+              "name": "jFit",
               "runtime": {
                 "type": "js"
               }
@@ -66,64 +66,64 @@
   },
   "i18n": {
     "en-US": {
-      "appName": "openGym"
+      "appName": "jFit"
     },
     "de-DE": {
-      "appName": "openGym"
+      "appName": "jFit"
     },
     "fr-FR": {
-      "appName": "openGym"
+      "appName": "jFit"
     },
     "es-ES": {
-      "appName": "openGym"
+      "appName": "jFit"
     },
     "it-IT": {
-      "appName": "openGym"
+      "appName": "jFit"
     },
     "pt-PT": {
-      "appName": "openGym"
+      "appName": "jFit"
     },
     "pt-BR": {
-      "appName": "openGym"
+      "appName": "jFit"
     },
     "pl-PL": {
-      "appName": "openGym"
+      "appName": "jFit"
     },
     "hu-HU": {
-      "appName": "openGym"
+      "appName": "jFit"
     },
     "tr-TR": {
-      "appName": "openGym"
+      "appName": "jFit"
     },
     "ru-RU": {
-      "appName": "openGym"
+      "appName": "jFit"
     },
     "uk-UA": {
-      "appName": "openGym"
+      "appName": "jFit"
     },
     "ar-EG": {
-      "appName": "openGym"
+      "appName": "jFit"
     },
     "hi-IN": {
-      "appName": "openGym"
+      "appName": "jFit"
     },
     "bn-BD": {
-      "appName": "openGym"
+      "appName": "jFit"
     },
     "th-TH": {
-      "appName": "openGym"
+      "appName": "jFit"
     },
     "ko-KR": {
-      "appName": "openGym"
+      "appName": "jFit"
     },
     "sv-SE": {
-      "appName": "openGym"
+      "appName": "jFit"
     },
     "zh-CN": {
-      "appName": "openGym"
+      "appName": "jFit"
     },
     "zh-TW": {
-      "appName": "openGym"
+      "appName": "jFit"
     }
   },
   "defaultLanguage": "en-US"

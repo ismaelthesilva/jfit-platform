@@ -139,7 +139,7 @@ final class GarminLink: NSObject {
         #endif
     }
 
-    /// A workout started on the phone: each connected Garmin with the app asks "open openGym?".
+    /// A workout started on the phone: each connected Garmin with the app asks "open jFit?".
     func open() -> Bool {
         #if canImport(ConnectIQ)
         guard started, let ciq = ConnectIQ.sharedInstance() else { return false }
@@ -154,7 +154,7 @@ final class GarminLink: NSObject {
         #endif
     }
 
-    /// The openGym page in the Connect IQ Store, once it is published there.
+    /// The jFit page in the Connect IQ Store, once it is published there.
     func openStore() -> Bool {
         #if canImport(ConnectIQ)
         guard started, GarminLink.storeId != nil, let d = devices.first, let ciq = ConnectIQ.sharedInstance() else { return false }
@@ -197,7 +197,7 @@ extension GarminLink: IQDeviceEventDelegate, IQAppMessageDelegate, IQUIOverrideD
         guard !started else { return }
         started = true
         ConnectIQ.sharedInstance()?.initialize(withUrlScheme: GarminLink.urlScheme, uiOverrideDelegate: self,
-                                               stateRestorationIdentifier: "ch.opengym.app.garmin")
+                                               stateRestorationIdentifier: "com.jackiesouto.jfit.garmin")
     }
 
     private func app(for d: IQDevice) -> IQApp {

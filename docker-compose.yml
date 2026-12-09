@@ -1,10 +1,11 @@
-name: opengym
+name: jfit
 
 services:
   # Passkey auth + per-user data (Node, no framework).
-  # image: prebuilt (docker compose pull). build: from source (docker compose up --build).
+  # Built from source (docker compose up -d --build). The image names are local: there are no
+  # prebuilt JFit images to pull yet.
   api:
-    image: ghcr.io/duartesantos8/opengym-api:latest
+    image: jfit-api:local
     # Default target: no AI runtime, no AI dependency — the image every instance has always had.
     # To opt into the AI Coach, build the other target instead:
     #     API_TARGET=coach docker compose up --build api
@@ -35,7 +36,7 @@ services:
   # Builds the React frontend (multi-stage) and serves it, proxying /api → api
   # and the exercise animations, which are part of the image. Single origin for passkeys.
   web:
-    image: ghcr.io/duartesantos8/opengym-web:latest
+    image: jfit-web:local
     build:
       context: .
       dockerfile: web/Dockerfile
@@ -77,7 +78,7 @@ services:
   # each request's own token. docs/MCP_REMOTE.md.
   mcp:
     profiles: [mcp]
-    image: ghcr.io/duartesantos8/opengym-mcp:latest
+    image: jfit-mcp:local
     build:
       context: .
       dockerfile: mcp/Dockerfile

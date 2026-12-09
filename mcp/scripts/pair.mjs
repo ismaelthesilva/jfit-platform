@@ -13,7 +13,7 @@ import { apiBase } from '../src/api-client.js'
 
 const [url, code] = process.argv.slice(2)
 if (!url || !code) {
-  console.error('usage: node scripts/pair.mjs <openGym URL> <pairing code>\n  the code: Settings → Account → "Pair the mobile app", in the app signed in as your profile')
+  console.error('usage: node scripts/pair.mjs <jFit URL> <pairing code>\n  the code: Settings → Account → "Pair the mobile app", in the app signed in as your profile')
   process.exit(2)
 }
 
@@ -35,7 +35,7 @@ try {
   process.exit(1)
 }
 if (res.status >= 300 && res.status < 400) {
-  console.error(`${base} redirects (${res.status}): use the https address openGym is actually served at`)
+  console.error(`${base} redirects (${res.status}): use the https address jFit is actually served at`)
   process.exit(1)
 }
 const data = await res.json().catch(() => null)

@@ -1,4 +1,4 @@
-// openGym on a Zepp OS watch: one page that draws one screen at a time, picked from the state
+// jFit on a Zepp OS watch: one page that draws one screen at a time, picked from the state
 // (lib/session.js, the Wear OS SessionCore's port). The screens mirror the Wear OS app's:
 //
 //   start    today's routine with one tap, Quick start, a few more; the week streak on top
@@ -73,8 +73,8 @@ function button (text, y, onClick, { w = null, h = u(TAP + 16), x = null, primar
   return add(widget.BUTTON, props)
 }
 
-// The openGym lockup (assets/logo/opengym-logo-dark.svg): the official mark as its five plain
-// rectangles (352 x 174 grid, square corners), then "open" in light ink and "Gym" in brand green.
+// The jFit lockup (assets/logo/opengym-logo-dark.svg): the official mark as its five plain
+// rectangles (352 x 174 grid, square corners), then "j" in light ink and "Fit" in brand green.
 // The mark is 1.07x the type, 0.2x away from it, as in the SVG and card-draw.js drawBrand. Drawn
 // from FILL_RECTs and two TEXTs, so no image asset and next to no memory.
 const MARK = [[0, 73, 352, 28], [0, 30, 36, 114], [51, 0, 47, 174], [254, 0, 47, 174], [316, 30, 36, 114]]
@@ -91,8 +91,8 @@ function lockup (y, size = T.title) {
   const markH = Math.round(px * 1.07)
   const markW = Math.round(markH * 352 / 174)
   const gap = Math.round(px * 0.2)
-  const openW = textWidth('open', px)
-  const gymW = textWidth('Gym', px)
+  const openW = textWidth('j', px)
+  const gymW = textWidth('Fit', px)
   const x0 = Math.round((W - (markW + gap + openW + gymW)) / 2)
   const my = y + Math.round((h - markH) / 2)
   const s = markH / 174
@@ -101,8 +101,8 @@ function lockup (y, size = T.title) {
   }
   const tx = x0 + markW + gap
   const t1 = { y, h, text_size: px, align_h: align.LEFT, align_v: align.CENTER_V, text_style: text_style.NONE }
-  add(widget.TEXT, { ...t1, x: tx, w: openW + u(8), text: 'open', color: C.brandInk })
-  add(widget.TEXT, { ...t1, x: tx + openW, w: gymW + u(8), text: 'Gym', color: C.brand })
+  add(widget.TEXT, { ...t1, x: tx, w: openW + u(8), text: 'j', color: C.brandInk })
+  add(widget.TEXT, { ...t1, x: tx + openW, w: gymW + u(8), text: 'Fit', color: C.brand })
 }
 
 function tap (w, fn) { try { w.addEventListener(event.CLICK_UP, fn) } catch (e) { /* not tappable */ } }
@@ -138,7 +138,7 @@ Page(
       this.store = createStore(new LocalStorage())
       const own = getText('lang')
       setLang((this.store.state.settings && this.store.state.settings.lang) || (own !== 'lang' ? own : 'en'))
-      // Back to openGym when the wrist comes up, not the watch face, while a workout runs.
+      // Back to jFit when the wrist comes up, not the watch face, while a workout runs.
       try { setWakeUpRelaunch({ relaunch: true }) } catch (e) { /* older firmware */ }
       this.hrSamples = []
       this.hrAll = []

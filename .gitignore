@@ -56,3 +56,15 @@ frontend/ios/App/WatchCore/.build/
 /dist/
 .wrangler/
 .taste-skill/
+
+# Third-party and retired exercise media, kept outside every build and image (never committed)
+catalogue/media-unlicensed/
+
+# Not part of JFit (openGym project files that don't apply here; kept on disk, never committed)
+/.github/FUNDING.yml
+/.github/workflows/mirror.yml
+/.gitlab-ci.yml
+/.gitlab/
+/scripts/media/build-media.py
+/scripts/media/build-app-webp.py
+/scripts/catalogue/drafts-from-pack.py

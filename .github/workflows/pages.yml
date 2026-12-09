@@ -10,14 +10,9 @@
 # the build by scripts/catalogue/stage-media.mjs, so the demo serves them from its own origin.
 name: Deploy demo to GitHub Pages
 
+# JFit: automatic triggers are off until needed (they were written for openGym's own releases).
+# Run it by hand from the Actions tab; restore the triggers below when you want it automatic.
 on:
-  push:
-    branches: [main]
-    paths:
-      - 'frontend/**'
-      - 'catalogue/**'
-      - 'scripts/catalogue/**'
-      - '.github/workflows/pages.yml'
   workflow_dispatch:
 
 permissions:

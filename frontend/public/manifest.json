@@ -1,6 +1,6 @@
 {
-  "name": "openGym",
-  "short_name": "openGym",
+  "name": "jFit",
+  "short_name": "jFit",
   "description": "Personal gym & body weight tracker",
   "start_url": "./",
   "scope": "./",

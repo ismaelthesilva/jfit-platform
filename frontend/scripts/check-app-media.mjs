@@ -101,7 +101,10 @@ export function checkAppMedia(dir, exdb) {
     const have = list(sub)
     if (!have) { problems.push(`${dir}/${sub}: missing, the app shows no ${kind} (the bundle asks for ${kind === 'animations' ? cfg.ext : '.webp'})`); continue }
     const missing = [...want].filter(n => !have.has(n)).sort()
-    if (missing.length) {
+    // JFit ships only its own media (catalogue/media/NOTICE.md), produced a few exercises at a time:
+    // an exercise without a still or an animation shows the app's neutral tile. What still fails
+    // is a folder with none of what the bundle asks for (the 1.4.3 mistake, #962).
+    if (missing.length && missing.length === want.size) {
       const other = kind === 'animations' && missing.length === want.size
         ? ` (the bundle asks for ${cfg.ext}${cfg.ext === '.mp4' ? '; a release folder of WebP needs VITE_CLIP_EXT=webp' : ''})`
         : ''
@@ -131,5 +134,5 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     for (const p of problems) console.error('✗ ' + p)
     process.exit(1)
   }
-  console.log(`Exercise media OK in ${dirs.join(', ')}: every still and animation the app asks for is there.`)
+  console.log(`Exercise media OK in ${dirs.join(', ')}: the app has media for every exercise that has its own; the rest show the neutral tile.`)
 }

@@ -1,10 +1,10 @@
 #!/usr/bin/env node
-/* openGym MCP server — stdio transport. The LLM client (Claude Desktop, Cursor, …) spawns
+/* jFit MCP server — stdio transport. The LLM client (Claude Desktop, Cursor, …) spawns
    this process locally, talks JSON-RPC over stdin/stdout, tears it down when the session ends.
    No extra container. Two ways to read the profile:
 
    - the data folder (OPENGYM_DATA, or ./data): the read tools make no network call, and the write
-     tools, once paired, talk to your own openGym server and nothing else;
+     tools, once paired, talk to your own jFit server and nothing else;
    - the api (#880): with OPENGYM_URL and OPENGYM_TOKEN and no OPENGYM_DATA, everything goes
      through your server, so this process needs no access to ./data and can run on another
      machine. A scoped token (Settings → API tokens) then also decides which tools are listed.
@@ -26,10 +26,10 @@ if (viaApi) {
     remote = createRemoteProfile(apiConfig(env))
     const me = await remote.me()
     scopes = isScoped(env.OPENGYM_TOKEN) ? me.scopes : null
-    console.error(`[opengym-mcp] serving profile ${me.user.name} (${me.user.id}) through ${apiConfig(env).base}`)
+    console.error(`[jfit-mcp] serving profile ${me.user.name} (${me.user.id}) through ${apiConfig(env).base}`)
   } catch (e) {
     // Every tool stays listed, so the user sees the reason on the first call after fixing it.
-    console.error(`[opengym-mcp] ${e.message}`)
+    console.error(`[jfit-mcp] ${e.message}`)
   }
   server = buildServer({
     scopes,
@@ -46,9 +46,9 @@ if (viaApi) {
   try {
     init()
     const u = getUser()
-    console.error(`[opengym-mcp] serving profile ${u.name} (${u.id})`)
+    console.error(`[jfit-mcp] serving profile ${u.name} (${u.id})`)
   } catch (e) {
-    console.error(`[opengym-mcp] ${e.message}`)
+    console.error(`[jfit-mcp] ${e.message}`)
   }
   server = buildServer()
 }

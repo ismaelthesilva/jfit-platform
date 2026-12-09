@@ -38,19 +38,19 @@ export function toolAllowed(name, scopes) {
 /* What the assistant reads once when it connects (MCP `instructions`): how the tools fit together,
    so Claude, ChatGPT or Gemini plan with the library's ids and ask before they write. */
 export const INSTRUCTIONS = [
-  'openGym is the user\'s own gym tracker: their routines, weekly plan, logged workouts and body weight.',
+  'jFit is the user\'s own gym tracker: their routines, weekly plan, logged workouts and body weight.',
   'Read before you advise: list_routines and get_week_plan for the plan, list_workouts and estimate_1rm for how training went, muscle_balance for what is under- or over-trained.',
   'To build or change a plan, find each exercise with search_exercises and pass its id, then call create_routine or update_routine with dry_run: true, show the user the preview and save only after they agree.',
   'To log a session the user describes, use log_workout (dry_run first if you had to guess anything).',
   'Weights are in the profile\'s unit (kg or lb) unless you say otherwise. Deleting needs the user\'s explicit yes.',
-  'A tool that is missing was not granted: the user picks what you may see and change when they connect openGym.',
+  'A tool that is missing was not granted: the user picks what you may see and change when they connect jFit.',
 ].join(' ')
 
 /** A McpServer with the tools `scopes` allow. `around(fn)` runs each call (the HTTP server puts
  *  the request's profile around it). */
 export function buildServer({ scopes = null, around = fn => fn() } = {}) {
   // `name` is the id clients key tools by (mcp__opengym__…); `title` is what a client shows.
-  const server = new McpServer({ name: 'opengym', title: 'openGym', version: VERSION, websiteUrl: 'https://opengym.ch' }, { instructions: INSTRUCTIONS })
+  const server = new McpServer({ name: 'opengym', title: 'jFit', version: VERSION, websiteUrl: 'https://opengym.ch' }, { instructions: INSTRUCTIONS })
   for (const t of ALL_TOOLS) {
     if (!toolAllowed(t.name, scopes)) continue
     const annotations = WRITES.has(t.name)

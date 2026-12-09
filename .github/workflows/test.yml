@@ -49,7 +49,9 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          persist-credentials: false
+          # JFit: the repo is private, so the paths-filter must be able to fetch the previous
+          # commit on push. Upstream is public and gets by without credentials.
+          persist-credentials: true
       - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
         id: f
         with:
@@ -535,7 +537,7 @@ jobs:
       # openGym Offline (flavour "offline"): no INTERNET permission, no network SDK, no Google.
       - name: openGym Offline has no network
         run: scripts/android/check-offline.sh
-      # For trying it on a phone: a debug build (its own package, ch.duartesantos.opengym.offline.test),
+      # For trying it on a phone: a debug build (its own package, com.jackiesouto.jfit.offline.test),
       # with the repository's 180 px animations only, kept a week.
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:

@@ -19,7 +19,7 @@ export const KIT_LABELS = { ...KIT_NAMES, bodyweight: 'No equipment' }
 export const FOCUS_LABELS = { ...GROUP_NAMES, balanced: 'Balanced' }
 export const LEN_LABELS = { 30: 'Up to 30 min', 45: 'Up to 45 min', 60: 'Up to an hour', 61: 'Over an hour' }
 
-export const MEDIA_NOTICE = 'Exercise pictures © Aliaksandr Makatserchyk, Gym visual, gymvisual.com. Media licensed for use in openGym only; see'
+export const MEDIA_NOTICE = 'Exercise pictures © Base Logic Labs, all rights reserved; not for reuse without a licence. See'
 
 /** The exercise name a routine in `lang` shows: the catalogue's translation, else English. */
 export const nameIn = (id, lang, cat, names) => (lang !== 'en' && names[id]?.[lang]) || cap(cat.get(id)?.n || id)
@@ -78,7 +78,7 @@ ${ctx.staging ? '<div class="rt-staging" role="note">Staging preview. Submission
 <main id="main">
 ${body}
 </main>
-<aside class="wrap rt-notice"><p>Routine texts are their authors', shared under the licence named on each page. ${esc(MEDIA_NOTICE)} <a href="${ctx.base}media/NOTICE.md">NOTICE.md</a>. <a href="${ctx.base}">All routines</a> · <a href="${ctx.base}submit/">Share yours</a> · <a href="https://github.com/DuarteSantos8/openGym/tree/main/routines" rel="noopener">Routines on GitHub</a></p></aside>
+<aside class="wrap rt-notice"><p>Routine texts are their authors', shared under the licence named on each page. ${esc(MEDIA_NOTICE)} <a href="${ctx.base}media/LICENSE.md">LICENSE.md</a>. <a href="${ctx.base}">All routines</a> · <a href="${ctx.base}submit/">Share yours</a> · <a href="https://github.com/ismaelthesilva/jfit/tree/main/routines" rel="noopener">Routines on GitHub</a></p></aside>
 ${SITE_FOOTER}
 <script src="/site.js?v=${ctx.siteV}" defer></script>
 ${script ? `<script type="module" src="${ctx.base}assets/${script}?v=${ctx.v}"></script>` : ''}
@@ -259,7 +259,9 @@ ${cards}
 }
 
 /** Exercise stills as small tiles: they are drawn on white, so they sit on a light tile on purpose. */
+const hasStill = (ctx, id) => !ctx.stills || ctx.stills.has(id)
 const stills = (ctx, ids, max) => {
+  ids = ids.filter(id => hasStill(ctx, id))
   const shown = ids.slice(0, max)
   const more = ids.length - shown.length
   return `<span class="rc-stills" aria-hidden="true">${shown.map(id => `<span class="still"><img src="${ctx.base}media/${id}.webp" alt="" width="180" height="180" loading="lazy" decoding="async"></span>`).join('')}${more > 0 ? `<span class="still extra">+${more}</span>` : ''}</span>`
@@ -309,7 +311,7 @@ export function routinePage(ctx, r, { cat, names, links, related = [] }) {
       ${s.note ? `<p class="rt-daynote" lang="${esc(lang)}">${esc(s.note)}</p>` : ''}
       <ol class="rt-ex">${s.exercises.map(x => `
         <li>
-          <span class="still"><img src="${ctx.base}media/${x.id}.webp" alt="" width="180" height="180" loading="lazy" decoding="async"></span>
+          ${hasStill(ctx, x.id) ? `<span class="still"><img src="${ctx.base}media/${x.id}.webp" alt="" width="180" height="180" loading="lazy" decoding="async"></span>` : ''}
           <span class="rt-exbody">
             <span class="n" lang="${esc(lang === 'en' || names[x.id]?.[lang] ? lang : 'en')}">${esc(nameIn(x.id, lang, cat, names))}</span>
             <span class="p"><b>${esc(prescription(x))}</b> ${x.sec ? 'hold' : 'reps'}${x.rest != null ? `<span class="rest">rest ${esc(clock(x.rest))}</span>` : ''}</span>

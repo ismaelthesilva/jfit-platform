@@ -200,7 +200,7 @@ test('the build writes pages, the app index, plan files and only the stills it s
   assert.match(page, /"@type":"ExercisePlan"/)
   assert.match(page, /<link rel="canonical" href="https:\/\/opengym.ch\/routines\/pullup-bar-basics\/">/)
   assert.match(page, /href="https:\/\/opengym.ch\/r#1\.d\./)
-  assert.match(page, /gymvisual\.com/)
+  assert.match(page, /Base Logic Labs/)
   assert.doesNotMatch(page, /noindex/)
   assert.match(fs.readFileSync(path.join(out, 'sitemap.xml'), 'utf8'), /routines\/ten-sets-of-ten\//)
   assert.match(fs.readFileSync(path.join(out, 'assets/list.js'), 'utf8'), /filter\.mjs\?v=/)

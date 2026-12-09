@@ -4,7 +4,7 @@
 #   openGym-Plus-<version>.apk the Plus sideloaded APK: 240 px built in (PLUS_PX)
 #   openGym-HD-<version>.apk   the HD sideloaded APK: sharper animations built in (HD_PX, 360)
 #   openGym-Offline-<version>.apk  openGym Offline: the F-Droid code without INTERNET, its own
-#                              package (ch.duartesantos.opengym.offline), 180 px built in, no updater
+#                              package (com.jackiesouto.jfit.offline), 180 px built in, no updater
 #   openGym-<version>.aab      the Google Play bundle: Play updates it
 # Each from its own phone build (owner, v1.4.2). The APKs have no packs and update themselves,
 # each to its own kind (lib/update.js pickApk, told by VITE_APK_VARIANT); both are the same app

@@ -88,8 +88,16 @@ export function build(opts, root = ROOT) {
   const names = loadNames(path.join(root, 'catalogue'), [...allIds])
 
   // The licensed stills: 180 px, only the ones these pages show, and the notice beside them.
-  for (const id of allIds) fs.copyFileSync(path.join(root, 'catalogue/media/still', id + '.webp'), path.join(out, 'media', id + '.webp'))
+  // Only exercises that have a still of their own; the pages leave the tile out for the rest.
+  ctx.stills = new Set()
+  for (const id of allIds) {
+    const src = path.join(root, 'catalogue/media/still', id + '.webp')
+    if (!fs.existsSync(src)) continue
+    fs.copyFileSync(src, path.join(out, 'media', id + '.webp'))
+    ctx.stills.add(id)
+  }
   fs.copyFileSync(path.join(root, 'catalogue/media/NOTICE.md'), path.join(out, 'media/NOTICE.md'))
+  fs.copyFileSync(path.join(root, 'catalogue/media/LICENSE.md'), path.join(out, 'media/LICENSE.md'))
 
   // Module imports carry the same stamp as the pages' own links, so a new build is never half cached.
   for (const f of assetFiles) {
@@ -124,7 +132,7 @@ ${routines.map(r => `  <url><loc>${esc(ctx.url(r.slug + '/'))}</loc><lastmod>${r
 </urlset>
 `)
   if (opts.lite) fs.writeFileSync(opts.lite, liteJSON(cat))
-  return { routines, out, entries, media: allIds.size }
+  return { routines, out, entries, media: ctx.stills.size }
 }
 const SOURCE_ORDER = { community: 0, opengym: 1, starter: 2 }
 

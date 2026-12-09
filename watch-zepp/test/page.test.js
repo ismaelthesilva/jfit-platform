@@ -123,16 +123,16 @@ test('unpaired, the watch says how to pair', async () => {
 })
 
 for (const device of [{ width: 480, height: 480 }, { width: 360, height: 360 }, { width: 390, height: 450 }]) {
-  test(`the idle title is the openGym lockup, not one accent label (${device.width}x${device.height})`, async () => {
+  test(`the idle title is the jFit lockup, not one accent label (${device.width}x${device.height})`, async () => {
     fresh(device)
     const p = await load('page/index.js')
     Z().request = async () => ({ unpaired: true })
     p.onInit(); p.build(); await settle()
-    assert.ok(!texts().includes('openGym'), 'no single "openGym" label')
-    const open = Z().widgets.find(w => w.type === 'TEXT' && w.props.text === 'open')
-    const gym = Z().widgets.find(w => w.type === 'TEXT' && w.props.text === 'Gym')
-    assert.equal(open.props.color, 0xeef1f6, '"open" in the light ink')
-    assert.equal(gym.props.color, 0xa3e635, '"Gym" in brand green')
+    assert.ok(!texts().includes('jFit'), 'no single "jFit" label')
+    const open = Z().widgets.find(w => w.type === 'TEXT' && w.props.text === 'j')
+    const gym = Z().widgets.find(w => w.type === 'TEXT' && w.props.text === 'Fit')
+    assert.equal(open.props.color, 0xeef1f6, '"j" in the light ink')
+    assert.equal(gym.props.color, 0xa3e635, '"Fit" in brand green')
     assert.ok(gym.props.x > open.props.x)
     // the mark: the five official rectangles in brand green, left of the type, centred on it
     const mark = Z().widgets.filter(w => w.type === 'FILL_RECT' && w.props.color === 0xa3e635)

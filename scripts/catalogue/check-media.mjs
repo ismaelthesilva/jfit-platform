@@ -1,14 +1,16 @@
 #!/usr/bin/env node
-// The media licence allows 180x180 px at most in this repository (Gym visual agreement, Part A).
-// This reads the size straight out of every file's header (WebP and MP4, no ffmpeg needed) and
-// fails on anything larger, on a file that is not an exercise's, or on a format the app can't show.
+// The media in this repository are JFit's own (catalogue/media/NOTICE.md). This reads the size
+// straight out of every file's header (WebP and MP4, no ffmpeg needed) and fails on anything over
+// the sanity limit below (larger quality folders belong on the release machine, not in git), on a
+// file that is not an exercise's, or on a format the app can't show. Third-party and retired media
+// live in catalogue/media-unlicensed/ (git-ignored) and are never checked, copied or served.
 //
 //   node scripts/catalogue/check-media.mjs
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-const MAX = 180
+const MAX = 1080
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const MEDIA = path.join(ROOT, 'catalogue/media')
 
@@ -45,12 +47,14 @@ for (const [dir, ext, size] of [['still', '.webp', webpSize], ['clip', '.mp4', m
     const s = size(fs.readFileSync(path.join(d, f)))
     n++
     if (!s) problems.push(`${rel}: could not read the size, not a ${ext} file?`)
-    else if (s.w > MAX || s.h > MAX) problems.push(`${rel}: ${s.w}x${s.h}, the licence allows ${MAX}x${MAX} at most here`)
+    else if (s.w > MAX || s.h > MAX) problems.push(`${rel}: ${s.w}x${s.h}, over the ${MAX}x${MAX} limit for files kept in git`)
   }
 }
 for (const f of fs.existsSync(MEDIA) ? fs.readdirSync(MEDIA) : []) {
-  if (!['still', 'clip', 'NOTICE.md'].includes(f)) problems.push(`catalogue/media/${f}: only still/, clip/ and NOTICE.md belong here`)
+  if (f.startsWith('.')) continue
+  if (!['still', 'clip', 'NOTICE.md', 'LICENSE.md'].includes(f)) problems.push(`catalogue/media/${f}: only still/, clip/, NOTICE.md and LICENSE.md belong here`)
 }
 if (!fs.existsSync(path.join(MEDIA, 'NOTICE.md'))) problems.push('catalogue/media/NOTICE.md is missing (the licence requires it)')
+if (!fs.existsSync(path.join(MEDIA, 'LICENSE.md'))) problems.push('catalogue/media/LICENSE.md is missing (the licence requires it)')
 if (problems.length) { console.error(problems.slice(0, 40).join('\n') + (problems.length > 40 ? `\n...and ${problems.length - 40} more` : '')); process.exit(1) }
 console.log(`media OK: ${n} files, all within ${MAX}x${MAX}`)
