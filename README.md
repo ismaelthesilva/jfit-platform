@@ -1,42 +1,83 @@
 <div align="center">
 
 <p>
-<img src="assets/banner.png" alt="JFit: train, track and progress" width="100%">
+<img src="assets/social.jpg" alt="JFit: your workouts, your weights, your data" width="100%">
 </p>
 
-<a href="LICENSE"><img src="https://img.shields.io/badge/code-AGPL--3.0-a3e635?style=flat-square&labelColor=0c0e12" alt="Code: AGPL-3.0"></a>
 <a href="catalogue/media/LICENSE.md"><img src="https://img.shields.io/badge/exercise%20media-all%20rights%20reserved-lightgrey?style=flat-square&labelColor=0c0e12" alt="Exercise media: all rights reserved"></a>
+<a href="LICENSE"><img src="https://img.shields.io/badge/code-AGPL--3.0-a3e635?style=flat-square&labelColor=0c0e12" alt="Code: AGPL-3.0"></a>
 <a href="#built-on-opengym"><img src="https://img.shields.io/badge/built%20on-openGym-a3e635?style=flat-square&labelColor=0c0e12" alt="Built on openGym"></a>
 
-[Roadmap](ROADMAP.md) · [Changelog](CHANGELOG.md) · [Documentation](docs/README.md) · [Contact](mailto:me@ismaelsilva.com)
+[Features](#features) · [For trainers](#for-personal-trainers) · [Plans](#plans) · [Roadmap](ROADMAP.md) · [Contact](mailto:me@ismaelsilva.com)
 
 </div>
 
-## What is JFit
+## Train with a plan. See your progress.
 
-JFit is a training and body-tracking app built for personal training: clients log their sessions and
-progress, and trainers coach them. It started as the platform behind a personal-training practice
-and is developed by Base Logic Labs. It plans routines, guides each session,
-tracks progress and body data, and keeps working offline: installable on the home screen, passkey
-sign-in, synced between phone and laptop.
+JFit is a training app built around how people actually train: a plan for the week, a guided
+session the moment you walk into the gym, and progress you can see. Weights are pre-filled from last
+time, every set has a reason behind its target, and records are caught as they happen.
 
-The code is open (AGPL-3.0). You can run your own instance with one `docker compose up`, and your
-data stays in a folder you control. The exercise pictures and animations are JFit's own and are
-**not** open: see [License](#license).
+It works for the person training alone and for the personal trainer coaching a client, with the
+client in control of what the trainer sees. Everything keeps working offline and stays in sync
+between your phone and your laptop.
 
-## Built on openGym
+Developed by Base Logic Labs.
 
-JFit is a modified version of [**openGym**](https://github.com/DuarteSantos8/openGym) by
-**Duarte Santos**, released under the GNU AGPL v3.0. The training engine, the sync layer and much
-of the app come from his work, and the original copyright and licence notices are kept
-([LICENSE](LICENSE), [NOTICE.md](NOTICE.md)). Thank you, Duarte. If you want the original
-self-hosted tracker, with its own community and apps, go to [opengym.ch](https://opengym.ch).
-
-JFit changes the branding, the exercise media (original JFit media only; nothing from openGym's
-third-party media is included) and the product direction, and is maintained separately. Bugs in
-JFit belong in this repository, not in openGym's.
+<table>
+<tr>
+<td align="center"><img src="assets/screenshots/home.png" alt="Home: this week, today's workout, monthly challenges" width="190"></td>
+<td align="center"><img src="assets/screenshots/workout.png" alt="A guided workout with a rest timer" width="190"></td>
+<td align="center"><img src="assets/screenshots/plan.png" alt="The weekly plan" width="190"></td>
+<td align="center"><img src="assets/screenshots/stats.png" alt="Progress and history" width="190"></td>
+<td align="center"><img src="assets/screenshots/library.png" alt="The exercise library" width="190"></td>
+</tr>
+<tr>
+<td align="center"><sub>Home</sub></td>
+<td align="center"><sub>Workout</sub></td>
+<td align="center"><sub>Plan</sub></td>
+<td align="center"><sub>Progress</sub></td>
+<td align="center"><sub>Exercises</sub></td>
+</tr>
+</table>
 
 ## Features
+
+**A guided session**
+- Today's workout starts itself. Weights come pre-filled from last time, a rest timer runs between
+  sets, and personal records are detected as you go.
+- A quiet workout screen with swipe gestures, pyramid sets, supersets, drop sets and timed
+  exercises, plus plate math for the plates you actually own, gym by gym.
+- Machine taken? One tap swaps in the planned backup and keeps the sets and reps.
+
+**A plan that adapts**
+- A routine per weekday, or a rotation (A, B, C, A...) where the next session is simply the next
+  one you haven't done.
+- Progression rules that explain themselves: linear, double and triple progression, Greyskull LP,
+  and planned deloads. Missed reps never add load.
+- A catalogue of more than 5,600 exercises, searchable and browsable by muscle on a body map,
+  filtered by the equipment you own. JFit's own demo pictures and clips are added continuously.
+
+**Progress you can see**
+- Estimated 1RM per exercise, structural-balance ratios, a year-long activity heatmap, and a muscle
+  map of where your volume went and what is still recovering.
+- Body weight against a goal line, measurements, and progress photos with a before/after slider.
+- Streaks, monthly challenges and a running total of everything you have lifted.
+
+**Yours to keep**
+- Passkey sign-in (Face ID, Touch ID, fingerprint), works offline, syncs across devices.
+- Import from Strong, Hevy, FitNotes and Apple Health. Export everything, any time.
+- 26 languages, including right-to-left Arabic and Persian.
+- Switch parts of the app on and off in Settings, from "just training" to everything.
+
+**Optional extras**
+- An AI coach that drafts a week of routines and suggests changes from what you logged. You approve
+  every change.
+- Webhooks and integrations (Apple Health, Health Connect, Home Assistant and more) and an MCP
+  server, so an assistant can answer questions about your training.
+
+<details>
+<summary><b>The complete feature list</b></summary>
 
 **Planning**
 
@@ -136,7 +177,60 @@ JFit belong in this repository, not in openGym's.
 
 The full list of what changed release by release is in the [changelog](CHANGELOG.md).
 
-## Quick start
+</details>
+
+## For personal trainers
+
+JFit connects clients with their trainer without taking the client's data hostage:
+
+- **The client decides.** Each category (key numbers, workouts, plans, body weight, measurements,
+  photos, notes) is set to off, see, suggest or change directly, and every look is recorded in the
+  client's own sharing log.
+- **A trainer's dashboard** for the clients who connected to them, showing only what each one
+  shares, with suggestions and direct changes where the client allows it.
+- **Gyms and studios:** a gym lead sees their trainers and the members who joined, and members can
+  join with a code.
+
+Details in [docs/TRAINERS.md](docs/TRAINERS.md).
+
+## Plans
+
+JFit Plus for people who train and JFit Pro for personal trainers are **coming soon**, each with a
+full-access trial. Until then you can try JFit by getting in touch: **me@ismaelsilva.com**.
+
+## Phone apps
+
+The iPhone, iPad and Android apps are **coming soon**. They work on their own or synced to your
+account, with the rest timer in the notification shade, reminders, and Apple Health and Health
+Connect in both directions. Companion apps for the watch are in the works.
+
+## Built on openGym
+
+JFit is a modified version of [**openGym**](https://github.com/DuarteSantos8/openGym) by
+**Duarte Santos**, released under the GNU AGPL v3.0. The training engine, the sync layer and much
+of the app come from his work, and the original copyright and licence notices are kept
+([LICENSE](LICENSE), [NOTICE.md](NOTICE.md)). Thank you, Duarte. If you want the original
+self-hosted tracker, with its own community and apps, go to [opengym.ch](https://opengym.ch).
+
+JFit changes the branding, the exercise media (original JFit media only; nothing from openGym's
+third-party media is included) and the product direction, and is maintained separately. Bugs in
+JFit belong in this repository, not in openGym's.
+
+### Contributors
+
+openGym is the work of many people. Thank you to everyone who built it:
+
+<a href="https://github.com/DuarteSantos8/openGym/graphs/contributors">
+  <img src="https://contrib.rocks/image?repo=DuarteSantos8/openGym&max=60" alt="openGym contributors">
+</a>
+
+The full list, from openGym's commit history, is in [CONTRIBUTORS.md](CONTRIBUTORS.md).
+
+## For developers
+
+JFit's code is open source (AGPL-3.0). You can run your own copy:
+
+### Quick start
 
 You need [Docker](https://docs.docker.com/get-docker/) with Compose.
 
@@ -199,13 +293,7 @@ variable. The [self-hosting guide](docs/SELF_HOSTING.md) covers every option in 
 
 </details>
 
-## Phone app
-
-The same codebase builds iPhone, iPad and Android apps with Capacitor, working on their own or
-connected to your server. **Store releases of JFit are coming soon.** Building them yourself is
-described in [docs/MOBILE.md](docs/MOBILE.md).
-
-## How it works
+### How it works
 
 <p align="center">
 <picture>
@@ -228,7 +316,7 @@ The training logic (progression rules, 1RM, how a logged session is read back) l
 functions under `frontend/src/lib/` with tests beside them. The HTTP API is documented as an
 OpenAPI spec in [`api/openapi.yaml`](api/openapi.yaml).
 
-### How sync works
+#### How sync works
 
 Each profile's data is one document with a server revision. A device sends the revision it last
 saw along with its changes; if another device wrote in between, the server refuses and returns the
@@ -246,7 +334,7 @@ deleted.
 Nothing that hasn't reached the server is discarded on disconnect or sign-out, and the app shows a
 banner whenever it's working offline.
 
-### Your data
+#### Your data
 
 Everything lives in `./data` on your host:
 
@@ -261,7 +349,7 @@ Everything lives in `./data` on your host:
 Back up `./data` and you've backed up everything. Passkey private keys never reach the server; they
 stay in your phone's secure hardware or your password manager.
 
-## Documentation
+### Documentation
 
 The [documentation index](docs/README.md) sorts every guide by who it's for. The most used ones:
 
