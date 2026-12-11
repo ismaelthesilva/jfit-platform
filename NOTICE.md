@@ -59,6 +59,15 @@ be requested at me@ismaelsilva.com.
 The exercise media that shipped with openGym (licensed to openGym by Gym visual,
 gymvisual.com) are **not** part of JFit and are not included in this repository.
 
+## JFit brand and artwork
+
+The JFit name, the JF monogram and the JFit / Jackie Fitness logos, the app icons, splash
+screens, screenshots, banner and social images and the other artwork created for JFit are
+© 2026 Base Logic Labs (Ismael Silva), **all rights reserved**. **They are not covered by the
+AGPL**, and no right to use the name or logo as a trademark is granted (AGPL v3.0, section 7).
+Forks must remove or replace them. The full terms and the list of files are in
+[BRANDING.md](BRANDING.md).
+
 ## Exercise text (names, muscles, descriptions, instructions)
 
 The catalogue in `catalogue/` is openGym's own and is edited by its community (see

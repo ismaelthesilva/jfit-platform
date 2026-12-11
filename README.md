@@ -390,6 +390,13 @@ service, you have to offer that version's source under the same license.
 > project if it removes `catalogue/media/still/` and `catalogue/media/clip/`. Full terms:
 > [catalogue/media/LICENSE.md](catalogue/media/LICENSE.md).
 
+> [!IMPORTANT]
+> **The JFit name, logo and artwork are not covered by that license either.** The "JF" monogram,
+> the JFit / Jackie Fitness logos, the app icons, screenshots, banner and social images are
+> © 2026 Base Logic Labs, **all rights reserved**, and the name and logo may not be used for another
+> product. If you fork the code, replace them and rename your project. Full terms and file list:
+> [BRANDING.md](BRANDING.md).
+
 The exercise text in `catalogue/` is covered by the AGPL, apart from the third-party entries listed
 in the notices. Third-party notices, including the body-diagram geometry and openGym's original
 copyright, are in [NOTICE.md](NOTICE.md).
