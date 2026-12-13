@@ -309,3 +309,14 @@ Open:
 5. (Later) Media to object storage; until then `MEDIA_UPLOADS=0` in the cloud.
 6. Billing in `jackie-platform` (Plus/Pro, extras, annual) and the webhook.
 7. Staging soak, backup/restore drill, then launch to the first trainers.
+
+### Progress
+
+- Done: migration `001_init.sql` and `storage/migrate.js` (applied on the Neon `dev` branch).
+- Done (phase 1, step 1): the member's training document goes through `storage/state-file.js`
+  (`read`, `readStrict`, `write`, `remove`, `stat`, `ids`), used by `server.js` and `coach/jobs.js`.
+  Same behaviour, same files. `storage/` is copied into the Docker image.
+- Next: the same extraction for `watch-<uid>.json`, `share/`, `org.json`, then `db.json` (accounts),
+  then the Postgres adapter with the request-scoped preload described in section 3b.
+- Known, not caused by this work: `library-unit.test.js` "the real catalogue list blocks every
+  built-in media file" fails because it expects far more catalogue hashes than JFit's own 300 clips.
