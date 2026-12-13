@@ -1,0 +1,311 @@
+# JFit Cloud: storage and sign-in design
+
+Status: **draft for review. No application code has been changed.**
+Scope: the hosted JFit (Plus and Pro plans) on Postgres (Neon). The self-hosted, free version keeps
+working exactly as it does today (JSON files in `DATA_DIR`).
+
+## 1. Goals and rules
+
+1. One codebase. `STORAGE=file` (default, self-hosted) or `STORAGE=postgres` (`DATABASE_URL` set).
+2. Standard Postgres only (no Neon-only features in the schema), so the database can move.
+3. Keep today's sync contract: per-user document, server-owned `_rev`, compare-and-set, merge in
+   `sync-stamps.js` mirroring `frontend/src/lib/sync-merge.js`. The client does not change.
+4. Cloud accounts have a **verified e-mail**. Self-hosted accounts keep the optional e-mail.
+5. Billing lives in `jackie-platform` (Stripe). The API only reads an `entitlements` table.
+6. Never commit secrets. Connection strings live in the host's environment and in the local
+   `.env.local.jfit` (git-ignored).
+
+## 2. Inventory: everything the API writes today
+
+| Today (`DATA_DIR`) | Written by | Holds | Cloud target |
+| --- | --- | --- | --- |
+| `db.json` (+ `.bak`) | `server.js` `saveDb()` | `users`, `creds` (passkeys), `subs` (push), `invites`, `deviceLinks`, `apiTokens`, session version per user | tables `users`, `passkeys`, `push_subscriptions`, `invites`, `device_links`, `api_tokens` |
+| `state-<uid>.json` | `PUT /api/data` | the member's whole training document, `_rev`, `_wids`, `_ts` | table `user_state` (JSONB + `rev`) |
+| `watch-<uid>.json` | watch relay | watch pairing/queue data | table `watch_state` (JSONB) |
+| `org.json` (+ `.bak`) | `trainers/org-store.js` | `gyms`, `staff`, `trainers`, `memberships`, `grants`, `consents`, `codes` | tables of the same names |
+| `share/<uid>.json` | `share-log.js` | per-member sharing log, inbox, undo | table `share_log` (JSONB per member) |
+| `integrations/u-<uid>.json`, `outbox.json` | `integrations/store.js`, `outbox.js` | sealed connections, sync log, send queue | tables `integrations`, `integration_outbox` (still sealed with the app secret) |
+| `uploads/<uid>/<sha>.<ext>`, `.gc.json` | `media.js` | progress photos, avatars | object storage + table `media_objects` |
+| `shared/items.json`, `blocklist.json`, `shared/media/` | `library/store.js` | the shared routine library | tables `library_items`, `library_blocklist`; files to object storage |
+| `coach.json`, `coach-auth-<uid>.json`, `coach/` | `coach/*` | AI coach settings, per-profile credentials, jobs | tables `coach_config`, `coach_auth` (sealed), `coach_jobs` |
+| `audit.log` | `audit()` in `server.js` | append-only admin/security events | table `audit_events` (append-only, capped by age/count as today) |
+| `vapid.json`, `secret` | first boot | push keys, signing secret | **environment variables** (`VAPID_*`, `APP_SECRET`), not the database |
+| in memory | `server.js` | WebAuthn `challenges`, `pairings`, `watchCodes`, `oauthPending/Codes`, rate limits, presence | stays in memory for a single instance; see section 7 |
+
+Operational scripts that go through the admin socket (`recover.js`) are replaced in the cloud by the
+e-mail recovery flow in section 5. They stay for self-hosted.
+
+## 3. Storage layer
+
+A thin interface in `api/storage/` with two adapters. The server stops calling `fs` directly for
+the data above and calls the interface instead.
+
+```
+storage.accounts      load(), save(change)            // users, creds, subs, invites, deviceLinks, apiTokens
+storage.state         read(uid), write(uid, doc, expectedRev) -> { ok, rev } | { conflict, current }
+storage.org           load(), save(change)
+storage.shareLog      read(uid), write(uid, doc)
+storage.integrations  read(uid), write(uid, doc), outbox*
+storage.media         put/get/delete by (uid, hash), list(uid)
+storage.library       items/blocklist/media
+storage.audit         append(event), query(filter), clear()
+storage.coach         config, auth(uid), jobs
+```
+
+`file` adapter = today's code moved behind the interface, byte-for-byte compatible (same files,
+same atomic write, same `.bak`). `postgres` adapter = this document. The existing test suite runs
+against both adapters.
+
+Today `db.json` and `org.json` are held in memory and rewritten whole on every change. In
+Postgres each change is a row-level write in a transaction. The in-memory copy that
+`permissions.js` reads on every request becomes a short-lived cache invalidated by writes.
+
+## 3b. Constraint found in the code: the server is synchronous
+
+`server.js` reads and writes with `fs.*Sync` on purpose. For example `writeStateAs()` is described as
+"synchronous from read to rename so nothing can write in between", and `db` / `org` are in-memory
+objects mutated and saved in the same tick. Atomicity of read-modify-write comes from that.
+Postgres calls are asynchronous, so the storage layer cannot be a drop-in `fs` replacement.
+
+Approach for the hosted version (single instance, section 7):
+- **Accounts and org** (`db`, `org`) stay as in-memory objects, loaded from Postgres at boot, and every
+  change is written through to Postgres before the response is sent (the route awaits the write).
+  Reads stay synchronous, so permission checks and all the existing logic are untouched.
+- **Per-user state** (`user_state`) is read and written through the interface with `await`, with the
+  `rev` compare-and-set in SQL. The routes that touch it (`GET/PUT /api/data`, trainer writes,
+  tokens) become `async`; the in-memory `stateCache` stays in front of it.
+- A change that is acknowledged to a client is always committed first, the same promise the file
+  adapter makes with fsync.
+- This is why the first phase is a refactor with the file adapter and green tests, before any
+  Postgres traffic.
+
+## 4. Schema (Postgres)
+
+IDs keep the existing formats (`base64url` strings), so exported/imported data keeps its ids.
+
+```sql
+-- accounts ---------------------------------------------------------------
+create table users (
+  id            text primary key,
+  name          text not null,
+  name_key      text not null,                 -- nameKey(): NFKC, trimmed, lower-case
+  email         text,                          -- normalized; unique when set
+  email_verified_at timestamptz,
+  pw            jsonb,                         -- { h, set } scrypt hash, as today
+  admin         boolean not null default false,
+  owner         boolean not null default false,
+  session_version integer not null default 0,  -- "sign out everywhere"
+  disabled      boolean not null default false,
+  extra         jsonb not null default '{}',   -- any user field not promoted yet
+  created_at    timestamptz not null default now()
+);
+create unique index users_email_uq on users (email) where email is not null;
+create index users_name_key_ix on users (name_key);
+
+create table passkeys (
+  id            text primary key,              -- credential id
+  user_id       text not null references users(id) on delete cascade,
+  public_key    text not null,
+  counter       bigint not null default 0,
+  transports    text[] not null default '{}',
+  name          text,
+  created_at    timestamptz not null default now(),
+  last_used_at  timestamptz
+);
+create index passkeys_user_ix on passkeys (user_id);
+
+create table push_subscriptions (
+  endpoint text primary key, user_id text not null references users(id) on delete cascade,
+  device_id text, keys jsonb not null, created_at timestamptz not null default now()
+);
+create table invites       (id text primary key, hash text not null, created_by text, uses int not null default 0,
+                            max_uses int not null default 1, expires_at timestamptz, created_at timestamptz not null default now());
+create table device_links  (hash text primary key, user_id text not null references users(id) on delete cascade, expires_at timestamptz not null);
+create table api_tokens    (id text primary key, user_id text not null references users(id) on delete cascade,
+                            h text not null unique, name text, scopes jsonb not null, expires_at timestamptz,
+                            created_at timestamptz not null default now(), last_used_at timestamptz);
+
+-- the member's training document ------------------------------------------
+create table user_state (
+  user_id    text primary key references users(id) on delete cascade,
+  rev        bigint not null default 0,        -- the server-owned _rev
+  doc        jsonb not null,                   -- includes _wids and _ts, exactly as in state-<uid>.json
+  updated_at timestamptz not null default now()
+);
+-- write: update user_state set doc=$1, rev=rev+1, updated_at=now() where user_id=$2 and rev=$3
+-- zero rows updated => conflict, return the current doc (same answer as today).
+
+create table watch_state (user_id text primary key references users(id) on delete cascade, doc jsonb not null);
+create table share_log   (user_id text primary key references users(id) on delete cascade, doc jsonb not null);
+
+-- trainers, studios, consent (docs/TRAINERS.md) ------------------------------
+create table gyms         (id text primary key, name text not null, contact text, disabled boolean not null default false, created_at timestamptz not null default now());
+create table staff        (gym_id text not null references gyms(id) on delete cascade, user_id text not null references users(id) on delete cascade,
+                           role text not null check (role in ('lead','trainer')), since timestamptz not null, until timestamptz, source text,
+                           primary key (gym_id, user_id, since));
+create table trainers     (user_id text not null references users(id) on delete cascade, since timestamptz not null, until timestamptz, source text,
+                           primary key (user_id, since));
+create table memberships  (gym_id text not null references gyms(id) on delete cascade, user_id text not null references users(id) on delete cascade,
+                           since timestamptz not null, until timestamptz, primary key (gym_id, user_id, since));
+create table grants       (id text primary key, member_id text not null references users(id) on delete cascade,
+                           kind text not null check (kind in ('trainer','lead')), grantee_id text not null references users(id) on delete cascade,
+                           gym_id text references gyms(id) on delete set null, scopes jsonb not null,
+                           status text not null check (status in ('pending','active','ended')),
+                           pair_id text, consent_id text, offer_until timestamptz,
+                           created_at timestamptz not null, updated_at timestamptz not null, ended_at timestamptz, ended_by text);
+create index grants_member_ix  on grants (member_id);
+create index grants_grantee_ix on grants (grantee_id, status);
+create table consents     (id text primary key, member_id text not null references users(id) on delete cascade, record jsonb not null, created_at timestamptz not null default now());
+create table connect_codes(id text primary key, hash text not null unique, kind text not null, owner_id text not null references users(id) on delete cascade,
+                           gym_id text references gyms(id) on delete cascade, uses int not null default 0, max_uses int not null,
+                           expires_at timestamptz, created_at timestamptz not null default now(), revoked_at timestamptz);
+
+-- integrations, coach, audit -------------------------------------------------
+create table integrations       (user_id text primary key references users(id) on delete cascade, sealed jsonb not null);
+create table integration_outbox (id text primary key, user_id text references users(id) on delete cascade, job jsonb not null, created_at timestamptz not null default now());
+create table coach_config       (id int primary key default 1 check (id = 1), cfg jsonb not null);
+create table coach_auth         (user_id text primary key references users(id) on delete cascade, sealed jsonb not null);
+create table coach_jobs         (id text primary key, user_id text references users(id) on delete cascade, job jsonb not null, updated_at timestamptz not null default now());
+create table audit_events       (seq bigint generated always as identity primary key, at timestamptz not null default now(),
+                                 actor_id text, ev text not null, data jsonb not null default '{}', ip text);
+create index audit_at_ix on audit_events (at);
+
+-- media (files go to object storage) -------------------------------------------
+create table media_objects (user_id text not null references users(id) on delete cascade, hash text not null, ext text not null,
+                            bytes bigint not null, unreferenced_since timestamptz, primary key (user_id, hash));
+create table library_items     (id text primary key, item jsonb not null);
+create table library_blocklist (hash text primary key);
+
+-- billing (read by the API, written by the Stripe webhook) -----------------------
+create table entitlements (
+  user_id        text primary key references users(id) on delete cascade,
+  plan           text not null check (plan in ('free','plus','pro')),
+  status         text not null,                -- trialing | active | past_due | canceled | expired
+  trial_ends_at  timestamptz,
+  period_ends_at timestamptz,
+  client_limit   integer,                      -- pro: 20 included + purchased extras; null for others
+  stripe_customer_id text, stripe_subscription_id text,
+  updated_at     timestamptz not null default now()
+);
+```
+
+Notes:
+- The training document stays one JSONB value on purpose: it is already merged as a whole by the
+  client and the server, so splitting it into tables would mean rewriting the sync.
+- `extra jsonb` on `users` lets us move every field across on day one and promote columns later.
+- Row-level security is not used. The API is the only client; the database user is private to it.
+
+## 5. Sign-up and sign-in in the cloud
+
+Today JFit signs people in by **profile name + passkey** (password optional). The e-mail is optional
+and *nothing is ever sent to it* (`password.js`). The cloud needs a verified e-mail, so a new step
+is added, **only when `CLOUD_MODE=1`**. Self-hosted behaviour does not change.
+
+Flow:
+1. Person enters name, e-mail and password (or starts with the e-mail only).
+2. The API creates the account as *unverified* and sends a 6-digit code with Resend.
+3. The person enters the code. The e-mail becomes verified (`email_verified_at`).
+4. The app offers to register a **passkey** (the part JFit already has). Later sign-ins use the
+   passkey; the e-mail code is also the recovery path ("I lost access"), replacing `recover.js`.
+5. No sync, no trainer connection and no billing before the e-mail is verified.
+
+Ported from the Veni backend (`ministry-platform/src/server/mobile-auth/`): code TTL 15 min, max 5
+attempts, single use (flip `used_at`, only the winner counts), newest code invalidates older ones,
+only a hash of the code is stored, constant-time compare, plain e-mail with no links or tracking,
+English and Portuguese texts, dev fallback that prints the code to the console without a Resend key.
+
+```sql
+create table email_codes (
+  id         text primary key,
+  user_id    text not null references users(id) on delete cascade,
+  code_hash  text not null,
+  purpose    text not null default 'verify' check (purpose in ('verify','recover')),
+  attempts   int  not null default 0,
+  expires_at timestamptz not null,
+  used_at    timestamptz,
+  created_at timestamptz not null default now()
+);
+create index email_codes_user_ix on email_codes (user_id, purpose, created_at desc);
+create table rate_limit_hits (key text not null, window_start timestamptz not null, count int not null default 1, primary key (key, window_start));
+```
+
+Rate limits for the code endpoints use `rate_limit_hits` (atomic upsert), as in Veni, so they
+survive a restart and work with more than one instance.
+
+Passkeys are bound to the domain (`RP_ID`). **Pick the production domain before the first passkey
+is registered**; changing it later invalidates every passkey.
+
+## 6. Plans and limits
+
+- **JFit Plus** (members) and **JFit Pro** (trainers). 30-day trial for both, then the free
+  view-only state; no data is deleted.
+- **Pro includes 20 active clients.** US$39/month, US$390/year. Extra clients US$2/month each, or
+  +10 clients for US$15. A client connected to a paying trainer uses JFit free.
+- The API enforces the limit with one query over `grants` (active grants where the trainer is the
+  grantee, counted per distinct member) against `entitlements.client_limit`.
+- Stripe and the sales page stay in `jackie-platform`. The webhook there calls a signed endpoint on
+  the JFit API (shared secret), and only the API writes `entitlements`. (Open decision, section 9.)
+- Not decided here: card-up-front for the Pro trial, Apple/Google in-app purchase rules, US sales
+  tax. Check before store submission.
+
+## 7. Runtime and hosting
+
+- The API is a long-running Node server (websocket admin socket, timers, push). It runs in a
+  persistent container (Fly, Railway, Render or a VPS), not on Vercel functions. The Docker image
+  already in the repo is the package; Postgres does not go in it.
+- Start with **one instance**: WebAuthn `challenges`, `pairings`, `watchCodes`, OAuth codes and
+  presence stay in memory. Before running two instances, move `challenges`, `pairings` and the
+  OAuth codes into a short-lived table (or Redis) and drop the admin socket for the cloud.
+- Neon project `JFit App`, region AWS US East 2 (Ohio), branches `production` and `dev`.
+  - API: pooled connection (`-pooler`) in `DATABASE_URL`.
+  - Migrations: direct connection in `DATABASE_URL_UNPOOLED`.
+  - Production: Launch plan or higher, scale-to-zero off, point-in-time restore on.
+  - Test migrations on a Neon branch before production.
+- Media: Cloudflare R2 or S3 (decision pending). Postgres holds only `media_objects`.
+- Migrations: plain SQL files in `api/storage/migrations/` run by a small runner (no ORM needed in
+  the API), applied through the unpooled connection.
+
+## 8. Environment variables (cloud)
+
+| Name | Where | Purpose |
+| --- | --- | --- |
+| `STORAGE=postgres`, `CLOUD_MODE=1` | API host | select the adapter, turn on verified e-mail |
+| `DATABASE_URL` | API host, `.env.local.jfit` | pooled connection |
+| `DATABASE_URL_UNPOOLED` | migration runs only | direct connection |
+| `APP_SECRET`, `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` | API host | replace the `secret` and `vapid.json` files |
+| `RESEND_API_KEY`, `RESEND_FROM_EMAIL` | API host | e-mail codes |
+| `RP_ID`, `ORIGIN`, `RP_NAME` | API host | passkeys (already used today) |
+| `BILLING_WEBHOOK_SECRET` | API host and Vercel (`jackie-platform`) | signs the entitlement updates |
+| `S3_*` / `R2_*` | API host | media bucket |
+
+The API host does not read Vercel's variables, and `jackie-platform` does not read the API host's.
+Each side only gets what it uses.
+
+## 9. Decisions and open items
+
+Decided (2026-12-13):
+1. **Entitlements are written by the API.** The Stripe webhook in `jackie-platform` calls a signed
+   endpoint on the JFit API; only the API writes `entitlements`.
+2. **Media:** the member's own uploads (progress photos, avatars) go to object storage. The exercise
+   clips and stills (`catalogue/media/`) are static files shipped with the app, not stored in the
+   database or in the user bucket.
+3. **Domain:** `jackiesouto.com`. The app lives at `app.jackiesouto.com` (web and API on one host).
+   Passkey `RP_ID=jackiesouto.com`, `ORIGIN=https://app.jackiesouto.com`. Resend sends from a
+   verified `jackiesouto.com` address.
+4. **Pro trial requires a card up front. Plus trial has no card.**
+
+Open:
+- User uploads in the cloud are **off at launch** (`MEDIA_UPLOADS=0`). Cloudflare R2 (proposal) is the
+  last step of the build order, when customers ask for progress photos.
+- Whether self-hosted users can later import their data into the cloud (state export/import is easy;
+  accounts and passkeys re-register).
+
+## 10. Build order (after review)
+
+1. Storage interface + `file` adapter, tests unchanged and green.
+2. Postgres adapter and migrations, same tests against a Neon `dev` branch.
+3. `CLOUD_MODE`: e-mail code verification (Resend), then passkey, then recovery.
+4. `entitlements` + trial logic + client-limit check.
+5. (Later) Media to object storage; until then `MEDIA_UPLOADS=0` in the cloud.
+6. Billing in `jackie-platform` (Plus/Pro, extras, annual) and the webhook.
+7. Staging soak, backup/restore drill, then launch to the first trainers.
