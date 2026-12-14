@@ -106,7 +106,9 @@ test('store: ids, catalogue hashes blocked, blocklist kept, files and GC', () =>
 
 test('the real catalogue list blocks every built-in media file (by hash, nothing decoded)', () => {
   const set = loadCatalogueHashes();
-  assert.ok(set.size > 10000, `only ${set.size} catalogue hashes: run node scripts/catalogue/media-hashes.mjs`);
+  // JFit's own catalogue is 300 exercises (a still and a clip each), so the bar is "the list exists
+  // and is not a stub", not the size of the library this app was forked from.
+  assert.ok(set.size >= 500, `only ${set.size} catalogue hashes: run node scripts/catalogue/media-hashes.mjs`);
   const media = path.join(path.dirname(new URL(import.meta.url).pathname), '..', '..', 'catalogue', 'media');
   // A handful of files, read as bytes for the checksum only.
   const sample = [];
