@@ -39,6 +39,7 @@ import { createMediaStore, mediaLimits, mediaConfig, MediaError, HASH_RE } from 
 import { effectiveRoutineId } from './queue.js';
 import { stampPut, highestStamp } from './sync-stamps.js';
 import { atomicWrite as durableWrite } from './durable.js';
+import { createFileStateStore } from './storage/state-file.js';
 import { ipv6Groups, guardedLookup, pushEndpointError, MAX_PUSH_ENDPOINT, outboundLookup } from './net-guard.js';
 import { createIntegrations } from './integrations/index.js';
 import { integrationRoutes } from './integrations/routes.js';
@@ -241,7 +242,8 @@ function atomicWrite(file, content, mode) { durableWrite(file, content, mode); }
 // How many earlier write ids a document keeps (`_wids`, see PUT /api/data): a device that last
 // synced more writes ago than this merges on its next pull instead of taking the server's copy.
 const WID_KEEP = 50;
-const stateFile = uid => path.join(DATA, 'state-' + uid.replace(/[^a-zA-Z0-9_-]/g, '') + '.json');
+// The members' training documents (state-<uid>.json) go through the state store (storage/state-file.js).
+const stateStore = createFileStateStore({ dir: DATA });
 // The watch relay's mailbox of a profile (watch-relay.js): the page's last snapshot and what its
 // Zepp OS watches sent. Small, rewritten whole like the state file.
 const watchFile = uid => path.join(DATA, 'watch-' + uid.replace(/[^a-zA-Z0-9_-]/g, '') + '.json');
@@ -257,19 +259,12 @@ function notePull(user, now = Date.now()) {
 }
 // The later of the last push and the last pull.
 const lastSyncOf = (u, S) => Math.max(S?._ts || 0, u?.lastPull || 0) || null;
-function readState(uid) {
-  try { return JSON.parse(fs.readFileSync(stateFile(uid), 'utf8')); } catch { return null; }
-}
+function readState(uid) { return stateStore.read(uid); }
 // GET and PUT /api/data tell a profile with no state yet from one whose file cannot be read: the
 // second answers 503 instead of an empty profile, which a device would adopt, or a write would
 // replace, losing what a restore could still bring back.
-const UNREADABLE = Symbol('unreadable');
-function readStateStrict(uid) {
-  let raw;
-  try { raw = fs.readFileSync(stateFile(uid), 'utf8'); }
-  catch (e) { return e.code === 'ENOENT' ? null : UNREADABLE; }
-  try { return JSON.parse(raw); } catch { return UNREADABLE; }
-}
+const UNREADABLE = stateStore.UNREADABLE;
+function readStateStrict(uid) { return stateStore.readStrict(uid); }
 // A stored document as a client gets it: without the server's own notes `_unstamped` and `_prior`.
 function forClient(S) {
   if (!S || typeof S !== 'object' || !('_unstamped' in S || '_prior' in S)) return S;
@@ -477,8 +472,8 @@ const STATE_CACHE_MAX = 64;
 const STATE_CACHE_TTL_MS = Math.max(50, +(process.env.STATE_CACHE_TTL_MS || 600000) || 600000);
 const stateCache = new Map(); // uid -> { mtimeMs, size, hitAt, S }
 function readStateCached(uid) {
-  let st;
-  try { st = fs.statSync(stateFile(uid)); } catch { stateCache.delete(uid); return null; }
+  const st = stateStore.stat(uid);
+  if (!st) { stateCache.delete(uid); return null; }
   const now = Date.now();
   for (const [k, v] of stateCache) if (now - v.hitAt > STATE_CACHE_TTL_MS) stateCache.delete(k);
   const hit = stateCache.get(uid);
@@ -517,7 +512,7 @@ function writeStateAs(uid, fn, { skipIf = null } = {}) {
   next._wids = [...(Array.isArray(cur._wids) ? cur._wids : []), ...(cur._wid ? [cur._wid] : [])].filter(x => typeof x === 'string').slice(-WID_KEEP);
   next._wid = crypto.randomBytes(8).toString('hex');
   delete next.active;
-  atomicWrite(stateFile(uid), JSON.stringify(next));
+  stateStore.write(uid, JSON.stringify(next));
   stateCache.delete(uid);
   if (MEDIA_ON) { try { MEDIA.noteState(uid, next); } catch (e) { console.error('media noteState', e); } }
   try { integrations.onStateWrite(uid, cur, next); } catch (e) { console.error('integrations onStateWrite', e); }
@@ -563,7 +558,7 @@ function commitState(uid, cur, state, { overRead = false, stamped = false } = {}
   let text;
   try { text = JSON.stringify(state); }
   catch (e) { if (e instanceof RangeError) return { status: 400, body: { error: 'invalid state' } }; throw e; }
-  atomicWrite(stateFile(uid), text);
+  stateStore.write(uid, text);
   // The stat cache cannot see this write on its own: mtime granularity is 4 ms here (ext4 on
   // this kernel — 3901 of 3999 back-to-back same-size writes shared one timestamp), and a
   // `_rev` going from 7 to 8 does not change the file's size, so two writes inside one 4 ms
@@ -608,8 +603,8 @@ function nudgeTick(user, S, now) {
 // user's windows is open and something could still be sent.
 const stateSummaries = new Map(); // uid -> { mtimeMs, size, rem, consent, settled }
 function stateSummary(uid) {
-  let st;
-  try { st = fs.statSync(stateFile(uid)); } catch { stateSummaries.delete(uid); return null; }
+  const st = stateStore.stat(uid);
+  if (!st) { stateSummaries.delete(uid); return null; }
   const had = stateSummaries.get(uid);
   if (had && had.mtimeMs === st.mtimeMs && had.size === st.size) return had;
   const S = readStateCached(uid);
@@ -1588,7 +1583,7 @@ function removeAccount(u) {
   revokeTokens(db, u.id);
   presence.delete(u.id);
   // The training history and any Coach credential of theirs, both outside db.json.
-  try { fs.unlinkSync(stateFile(u.id)); } catch { /* already gone */ }
+  try { stateStore.remove(u.id); } catch { /* already gone */ }
   try { fs.unlinkSync(watchFile(u.id)); } catch { /* never had a watch */ }
   try { coachConfig.clearProfileAuth(u.id); } catch { /* nothing stored */ }
   // The Coach's own record of them: plans waiting for a yes, the job history, the cohort switch.
@@ -3395,7 +3390,7 @@ const routes = {
     if (!u) return json(res, 404, { error: 'no such user' });
     const S = readState(u.id) || {};
     let bytes = 0;
-    try { bytes = fs.statSync(stateFile(u.id)).size; } catch { /* no state yet */ }
+    bytes = stateStore.stat(u.id)?.size || 0;   // 0: no state yet
     const base = {
       user: {
         id: u.id, name: u.name, created: u.created || null, disabled: !!u.disabled, admin: isAdmin(u), owner: isOwner(u), invitedBy: u.invitedBy || null,

@@ -23,6 +23,7 @@ import { runPipeline } from './core/pipeline.js';
 import { extractJSON } from './core/parse.js';
 import { userMessageFor } from './core/failure.js';
 import { hashPlan } from './core/plan-hash.js';
+import { createFileStateStore } from '../storage/state-file.js';
 import { buildPrompt } from './core/prompt.js';
 import { waitingProposal } from './core/pending.js';
 import { handleFor } from './handle.js';
@@ -36,6 +37,7 @@ import { cohortForPayload, invalidate as invalidateCohort } from './cohort.js';
 export { hashPlan, buildPrompt };
 
 const DATA = process.env.DATA_DIR || '/data';
+const stateStore = createFileStateStore({ dir: DATA });
 const COACH_DIR = path.join(DATA, 'coach');
 
 // Ten minutes by default: a thinking model can take several, and the answer streams (#1035), so
@@ -93,11 +95,7 @@ export function removeUser(uid) {
 }
 
 /** Every profile with a state file — the population a cohort is drawn from. */
-export function listUserIds() {
-  try {
-    return fs.readdirSync(DATA).filter(f => /^state-[a-zA-Z0-9_-]+\.json$/.test(f)).map(f => f.slice(6, -5));
-  } catch { return []; }
-}
+export function listUserIds() { return stateStore.ids(); }
 
 /* ---------- "compare with others" opt-in ----------
    Held here, in the server's own per-profile record, rather than in the synced state: the
@@ -110,10 +108,7 @@ export function setShare(uid, share) {
   return !!share;
 }
 
-export function readState(uid) {
-  try { return JSON.parse(fs.readFileSync(path.join(DATA, 'state-' + safe(uid) + '.json'), 'utf8')); }
-  catch { return null; }
-}
+export function readState(uid) { return stateStore.read(uid); }
 
 /* ---------- caps ---------- */
 

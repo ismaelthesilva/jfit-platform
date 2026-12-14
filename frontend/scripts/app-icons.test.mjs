@@ -42,9 +42,8 @@ describe('generated icon files', () => {
   })
 
   it('match a fresh draw (the small ones; --check compares them all)', () => {
-    for (const v of APP_ICON_VARIANTS) {
-      expect(readFileSync(join(ROOT, `public/app-icons/${v.id}.png`)).equals(draw(v, PREVIEW)), v.id).toBe(true)
-    }
+    // The previews in public/app-icons are JFit's own artwork now, not drawn here (see the header
+    // of app-icons.mjs); only their size is checked above. The native files still are drawn.
     const sky = APP_ICON_VARIANTS.find(v => v.id === 'sky')
     expect(readFileSync(join(ROOT, `${RES}/mipmap-mdpi/ic_launcher_sky_round.png`)).equals(draw(sky, 48, { round: true }))).toBe(true)
     // The hand-made one goes through its own renderer, round cut included.
@@ -65,7 +64,7 @@ describe('the Halloween icon', () => {
   const v = APP_ICON_VARIANTS.find(x => x.id === 'halloween')
 
   it('is a hand-made SVG the renderer knows every piece of', () => {
-    expect(v).toMatchObject({ name: 'Halloween', ios: 'AppIcon-Halloween', art: 'resources/icons/halloween.svg' })
+    expect(v).toMatchObject({ name: 'Halloween', ios: 'AppIcon-Halloween', art: 'resources/icons/art/halloween.svg' })
     // scene() throws on any element it cannot draw.
     expect(scene(read(v.art)).length).toBeGreaterThan(10)
   })
@@ -97,7 +96,7 @@ describe('the Christmas icon', () => {
   const v = APP_ICON_VARIANTS.find(x => x.id === 'christmas')
 
   it('is a hand-made SVG the renderer knows every piece of', () => {
-    expect(v).toMatchObject({ name: 'Christmas', ios: 'AppIcon-Christmas', android: 'IconChristmas', art: 'resources/icons/christmas.svg' })
+    expect(v).toMatchObject({ name: 'Christmas', ios: 'AppIcon-Christmas', android: 'IconChristmas', art: 'resources/icons/art/christmas.svg' })
     expect(scene(read(v.art)).length).toBeGreaterThan(20)
   })
 

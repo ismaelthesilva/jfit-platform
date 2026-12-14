@@ -83,7 +83,10 @@ describe('the calendar explains the streak', () => {
 
 describe('missed and moved planned days', () => {
   // Two weeks back: Push planned Mon and Wed, trained Mon, Wed missed; Thu was moved Push, trained.
-  const mon = plus(thisWeek, -14)
+  // Two weeks back, unless Mon..Thu would straddle two months: the calendar shows one month, and
+  // a day number ("2") would then match a cell of the other one (it did on 14 Dec 2026).
+  const twoBack = plus(thisWeek, -14)
+  const mon = twoBack.slice(0, 7) === plus(twoBack, 3).slice(0, 7) ? twoBack : plus(twoBack, -7)
   const planState = () => ({ ...seeded(), routines: [{ id: 'r1', name: 'Push', ex: [] }], week: { 1: ['r1'], 3: ['r1'] },
     dayPlan: { [plus(mon, 3)]: 'r1' },
     workouts: [...seeded().workouts, { id: 'p1', d: mon, start: 1, end: 2, name: 'Push', routineId: 'r1', entries: [] }, { id: 'p2', d: plus(mon, 3), start: 3, end: 4, name: 'Push', routineId: 'r1', entries: [] }] })
