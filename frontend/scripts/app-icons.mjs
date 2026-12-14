@@ -7,8 +7,6 @@
  * every machine, which the test checks. A variant with `art` (Halloween) is a hand-made SVG
  * instead, drawn by the small renderer below (rect, circle, line, polyline, polygon, one radial
  * gradient). Written per variant:
- *   resources/icons/<id>.svg                                  the source (the glyph ones only)
- *   public/app-icons/<id>.png                                 112 px preview for the settings row
  *   ios/App/App/Assets.xcassets/AppIcon-<Name>.appiconset/    1024 px, opaque (Apple refuses alpha)
  *   android/app/src/main/res/mipmap-<dpi>/ic_launcher_<id>{,_round,_foreground}.png
  *   android/app/src/main/res/mipmap-anydpi-v26/ic_launcher_<id>{,_round}.xml
@@ -16,8 +14,14 @@
  *   android/app/src/main/res/drawable/ic_launcher_monochrome.xml  the glyph alone, for Android 13's
  *                                                             themed icons (Material You, #311); every
  *                                                             adaptive icon names it, the default too
- * The default icon keeps the files @capacitor/assets made for it (docs/MOBILE.md); only its
- * preview comes from here.
+ * The default icon keeps the files @capacitor/assets made for it (docs/MOBILE.md).
+ *
+ * Not written here any more: JFit's own artwork, supplied by hand (see BRANDING.md): the
+ * 112 px previews in public/app-icons/<id>.png and the vector sources resources/icons/<id>.svg.
+ * They are not drawn by this script and --check does not compare them; the test only checks the
+ * previews' size. The two hand-made sources the renderer below still reads (Halloween and
+ * Christmas, from openGym) live in resources/icons/art/. The iOS and Android files above are
+ * still drawn from those and from the glyph, so they do not carry JFit's artwork yet.
  *
  * Usage: node scripts/app-icons.mjs            write everything
  *        node scripts/app-icons.mjs --check    exit 1 when a committed file differs from a fresh draw */
@@ -220,14 +224,6 @@ export function pngInfo(buf) {
   return { width: buf.readUInt32BE(16), height: buf.readUInt32BE(20), alpha: buf[25] === 6 || buf[25] === 4 }
 }
 
-const svgOf = (v, rects) => `<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 512 512">
-  <!-- jFit app icon "${v.id}", written by scripts/app-icons.mjs (the glyph of resources/icon.svg). -->
-  <rect width="512" height="512" fill="${v.bg}"/>
-  <g fill="${v.fg}">
-${rects.map(([x, y, w, h]) => `    <rect x="${x}" y="${y}" width="${w}" height="${h}"/>`).join('\n')}
-  </g>
-</svg>
-`
 
 // The same layers as the default icon's (mipmap-anydpi-v26/ic_launcher.xml): the whole square icon
 // as the foreground, inset to the 72 dp the launcher's mask shows, so every variant sits exactly
@@ -283,9 +279,7 @@ export function files(rects = glyph()) {
   const out = []
   const colors = []
   for (const v of APP_ICON_VARIANTS) {
-    out.push([`public/app-icons/${v.id}.png`, () => draw(v, PREVIEW, { rects })])
     if (v.id === 'default') continue
-    if (!v.art) out.push([`resources/icons/${v.id}.svg`, () => svgOf(v, rects)])
     const set = `ios/App/App/Assets.xcassets/${v.ios}.appiconset`
     out.push([`${set}/Contents.json`, () => iosContents])
     out.push([`${set}/icon-1024.png`, () => draw(v, IOS_SIZE, { rects })])

@@ -16,7 +16,9 @@ terms in [catalogue/media/LICENSE.md](catalogue/media/LICENSE.md).
    - `assets/screenshots/home.png`
    - `frontend/public/app-icons/*.png`, `frontend/public/icon-180.png`,
      `frontend/public/icon-512.png`, `frontend/public/badge-96.png`
-   - `frontend/resources/icons/*.svg` (all app icon sources)
+   - `frontend/resources/icons/*.svg` (the JFit app icon sources). The two hand-drawn files in
+     `frontend/resources/icons/art/` (Halloween and Christmas) come from openGym and stay under the
+     AGPL like the rest of the code.
    - any other logo, icon, splash screen, screenshot, banner, illustration, video or
      promotional image created for JFit by Base Logic Labs, including files added later
      (for example under `assets/`, `frontend/public/`, `frontend/resources/`,
