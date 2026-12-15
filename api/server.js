@@ -45,6 +45,9 @@ import { createFileOrgStore } from './storage/org-file.js';
 import { createAccountsStore } from './storage/accounts.js';
 import { createFileAccountsAdapter, AccountsUnreadable } from './storage/accounts-file.js';
 import { createFileAuditStore } from './storage/audit-file.js';
+import { useBackend } from './storage/backend.js';
+import { useAppSecret } from './storage/app-secret.js';
+import { cloudConfig, applyCloudDefaults } from './cloud.js';
 import { ipv6Groups, guardedLookup, pushEndpointError, MAX_PUSH_ENDPOINT, outboundLookup } from './net-guard.js';
 import { createIntegrations } from './integrations/index.js';
 import { integrationRoutes } from './integrations/routes.js';
@@ -71,6 +74,9 @@ import { oidcConfig } from './oidc/config.js';
 import { createProvider } from './oidc/provider.js';
 import { oidcRoutes } from './oidc/routes.js';
 
+// JFit Cloud (cloud.js): off unless CLOUD_MODE=1 and JFIT_DATABASE_URL are both set.
+const CLOUD = cloudConfig(process.env);
+if (CLOUD.on) applyCloudDefaults(process.env);
 const PORT = +(process.env.PORT || 3000);
 const DATA = process.env.DATA_DIR || '/data';
 const RP_ID = process.env.RP_ID || 'localhost';
@@ -164,17 +170,34 @@ const lock = f => { try { fs.chmodSync(path.join(DATA, f), 0o600); } catch { /* 
 
 /* ---------- secret + db ---------- */
 const secretFile = path.join(DATA, 'secret');
-if (!fs.existsSync(secretFile)) fs.writeFileSync(secretFile, crypto.randomBytes(32).toString('hex'), { mode: 0o600 });
-const SECRET = fs.readFileSync(secretFile, 'utf8').trim();
+if (CLOUD.on && CLOUD.problems.length) {
+  console.error(`CLOUD_MODE needs ${CLOUD.problems.join(', ')}. Not starting.`);
+  process.exit(1);
+}
+if (!CLOUD.on && !fs.existsSync(secretFile)) fs.writeFileSync(secretFile, crypto.randomBytes(32).toString('hex'), { mode: 0o600 });
+const SECRET = CLOUD.on ? CLOUD.secret : fs.readFileSync(secretFile, 'utf8').trim();
+// The Postgres adapters, loaded whole before anything reads them; null keeps the files.
+let pgStore = null;
+if (CLOUD.on) {
+  useAppSecret(SECRET);
+  const { openPostgresBackend, BootError } = await import('./storage/pg/backend.js');
+  try { pgStore = await openPostgresBackend({ url: CLOUD.url }); }
+  catch (e) {
+    if (!(e instanceof BootError)) throw e;
+    console.error(`CLOUD_MODE cannot start: ${e.message}`);
+    process.exit(1);
+  }
+  useBackend(pgStore);
+}
 // Integrations (integrations/, docs/INTEGRATIONS.md): off unless INTEGRATIONS names some. Their
 // connections live in DATA_DIR/integrations/, sealed with a key derived from SECRET.
-const integrations = createIntegrations({ dataDir: DATA, secret: SECRET, version: '1' });
+const integrations = createIntegrations({ dataDir: DATA, secret: SECRET, version: '1', storage: pgStore?.integrations });
 
 // Every account, passkey and invite, held in memory and saved whole (storage/accounts.js; on disk
 // db.json and db.json.bak, storage/accounts-file.js). An instance whose accounts cannot be read
 // does not start.
 function openAccounts() {
-  try { return createAccountsStore({ adapter: createFileAccountsAdapter({ file: path.join(DATA, 'db.json') }) }); }
+  try { return createAccountsStore({ adapter: pgStore?.accounts || createFileAccountsAdapter({ file: path.join(DATA, 'db.json') }) }); }
   catch (e) {
     if (!(e instanceof AccountsUnreadable)) throw e;
     console.error(e.message);
@@ -202,8 +225,8 @@ function ownerId() {
 const isOwner = user => !!user && isAdmin(user) && user.id === ownerId();
 // Studios, roles and grants (org.json), each member's sharing log (share/<uid>.json), and the one
 // check every trainer, gym and library route asks (permissions.js).
-const org = createOrgStore({ store: createFileOrgStore({ file: path.join(DATA, 'org.json') }), leadMode: TRAINERS_LEAD_ACCESS });
-const shareLog = createShareLog({ dir: path.join(DATA, 'share'), keepDays: Math.max(0, +(process.env.SHARE_LOG_DAYS || 365) || 0) });
+const org = createOrgStore({ store: pgStore?.org || createFileOrgStore({ file: path.join(DATA, 'org.json') }), leadMode: TRAINERS_LEAD_ACCESS });
+const shareLog = createShareLog({ dir: path.join(DATA, 'share'), ...(pgStore ? { store: pgStore.share } : {}), keepDays: Math.max(0, +(process.env.SHARE_LOG_DAYS || 365) || 0) });
 const perms = createPermissions({
   org, userById: id => db.users.find(u => u.id === id) || null, isAdmin, isOwner,
   flags: () => ({ trainers: TRAINERS, adminDataView: ADMIN_DATA_VIEW, sharing: LIBRARY.on })
@@ -218,10 +241,10 @@ function atomicWrite(file, content, mode) { durableWrite(file, content, mode); }
 // synced more writes ago than this merges on its next pull instead of taking the server's copy.
 const WID_KEEP = 50;
 // The members' training documents (state-<uid>.json) go through the state store (storage/state-file.js).
-const stateStore = createFileStateStore({ dir: DATA });
+const stateStore = pgStore?.state || createFileStateStore({ dir: DATA });
 // The watch relay's mailbox of a profile (watch-relay.js): the page's last snapshot and what its
 // Zepp OS watches sent. Small, rewritten whole like the state file (storage/watch-file.js).
-const watchStore = createFileWatchStore({ dir: DATA });
+const watchStore = pgStore?.watch || createFileWatchStore({ dir: DATA });
 // When a profile last fetched its document (GET /api/data). The document's own `_ts` moves only
 // on a push, so a device that only ever read — a second phone, a profile that trains elsewhere
 // and just looks — showed "last sync never" in the admin dashboard (QA 1.3.9). Kept on the user
@@ -230,7 +253,9 @@ const PULL_NOTE_MS = 10 * 60 * 1000;
 function notePull(user, now = Date.now()) {
   if (user.lastPull && now - user.lastPull < PULL_NOTE_MS) return;
   user.lastPull = now;
-  try { saveDb(); } catch (e) { console.error('db save failed', e.message); }
+  // Bookkeeping: a pull is answered whether or not this is stored.
+  try { if (pgStore) pgStore.queue.quietly(saveDb); else saveDb(); }
+  catch (e) { console.error('db save failed', e.message); }
 }
 // The later of the last push and the last pull.
 const lastSyncOf = (u, S) => Math.max(S?._ts || 0, u?.lastPull || 0) || null;
@@ -260,8 +285,11 @@ const records = v => (Array.isArray(v) ? v.filter(record) : []);
 /* ---------- push notifications (Web Push / VAPID) ---------- */
 const vapidFile = path.join(DATA, 'vapid.json');
 let vapid;
-try { vapid = JSON.parse(fs.readFileSync(vapidFile, 'utf8')); }
-catch { vapid = webpush.generateVAPIDKeys(); fs.writeFileSync(vapidFile, JSON.stringify(vapid), { mode: 0o600 }); }
+if (CLOUD.on) vapid = CLOUD.vapid;
+else {
+  try { vapid = JSON.parse(fs.readFileSync(vapidFile, 'utf8')); }
+  catch { vapid = webpush.generateVAPIDKeys(); fs.writeFileSync(vapidFile, JSON.stringify(vapid), { mode: 0o600 }); }
+}
 const VAPID_SUBJECT = process.env.VAPID_SUBJECT || (SECURE ? ORIGIN : 'mailto:admin@localhost');
 webpush.setVapidDetails(VAPID_SUBJECT, vapid.publicKey, vapid.privateKey);
 
@@ -1049,7 +1077,7 @@ const AUDIT_MAX = Math.max(0, +(process.env.AUDIT_MAX || 5000) || 0);     // 0 =
 const AUDIT_DAYS = Math.max(0, +(process.env.AUDIT_DAYS || 90) || 0);     // 0 = no age cap
 const AUDIT_IP = /^full$/i.test(process.env.AUDIT_IP || '') ? 'full'
   : /^(1|true|yes|on|net)$/i.test(process.env.AUDIT_IP || '') ? 'net' : 'off';
-const auditStore = createFileAuditStore({ file: path.join(DATA, 'audit.log') });
+const auditStore = pgStore?.audit || createFileAuditStore({ file: path.join(DATA, 'audit.log') });
 let auditSeq = 0;      // never reset, not even by a clear — a wiped log leaves a visible id gap
 let auditCount = 0;
 
@@ -3635,7 +3663,7 @@ function bodyDeadline(req) {
 // The Capacitor WebView origins of the Android and iOS app.
 const APP_ORIGINS = new Set(['https://localhost', 'capacitor://localhost', 'http://localhost']);
 
-const server = http.createServer(async (req, res) => {
+const handleRequest = async (req, res) => {
   bodyDeadline(req);
   // Same-origin (the deployed nginx-proxied web app) never triggers CORS, so this only matters
   // for the paired mobile app calling in from its own WebView origin. It carries no cookie
@@ -3734,7 +3762,43 @@ const server = http.createServer(async (req, res) => {
     console.error(key, e);
     if (!res.headersSent) json(res, 500, { error: 'server error' });
   }
-});
+};
+// CLOUD_MODE: the answer waits for the request's writes to reach Postgres (storage/pg/http.js), and
+// the caller's own document is read again if something else wrote it.
+let holdForStore = null;
+if (pgStore) {
+  const { holdResponse } = await import('./storage/pg/http.js');
+  const { Conflict } = await import('./storage/pg/mirror.js');
+  const failed = req => errors => {
+    const clash = errors.find(e => e instanceof Conflict);
+    if (!clash) return { status: 503, body: { error: 'the change could not be saved, try again', code: 'storage-unavailable' } };
+    // The same answer PUT /api/data gives for a stale `baseRev`, with the stored document.
+    if (clash.table === 'user_state' && req.method === 'PUT') {
+      const cur = clash.doc === null ? null : JSON.parse(clash.doc);
+      return { status: 409, body: { error: 'conflict', rev: cur?._rev || 0, state: forClient(cur) } };
+    }
+    return { status: 409, body: { error: 'conflict' } };
+  };
+  holdForStore = (req, res) => pgStore.queue.run(async ctx => {
+    holdResponse(res, ctx, failed(req));
+    if (req.url.startsWith('/api/data')) {
+      const user = readSession(req);
+      if (user) {
+        try { await pgStore.state.refresh(user.id); }
+        catch (e) { console.error('state refresh', e.message); return json(res, 503, { error: 'the profile cannot be read right now', code: 'storage-unavailable' }); }
+      }
+    }
+    await handleRequest(req, res);
+  });
+  // A stop waits for the writes that no answer is waiting on (the activity log, push bookkeeping).
+  for (const signal of ['SIGINT', 'SIGTERM']) {
+    process.once(signal, () => {
+      setTimeout(() => process.exit(0), 8000).unref();
+      pgStore.close().catch(e => console.error('postgres close', e.message)).finally(() => process.exit(0));
+    });
+  }
+}
+const server = http.createServer(holdForStore || handleRequest);
 // Node's default of 300 s for a whole request would answer 408 to a 40 MB video on a ~1 Mbit/s
 // uplink. Half an hour covers that; a stalled upload is cut much sooner by its own 60 s idle
 // timer in media.js, a client that never finishes its headers still meets headersTimeout, and
