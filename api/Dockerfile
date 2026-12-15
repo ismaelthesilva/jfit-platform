@@ -61,6 +61,7 @@ COPY integrations ./integrations
 COPY trainers ./trainers
 COPY sources ./sources
 COPY storage ./storage
+COPY email ./email
 ENV NODE_ENV=production
 ENV PORT=3000
 EXPOSE 3000

@@ -48,6 +48,9 @@ import { createFileAuditStore } from './storage/audit-file.js';
 import { useBackend } from './storage/backend.js';
 import { useAppSecret } from './storage/app-secret.js';
 import { cloudConfig, applyCloudDefaults } from './cloud.js';
+import { createCodes, createTickets } from './email/codes.js';
+import { mailerFrom } from './email/mailer.js';
+import { emailRoutes } from './email/routes.js';
 import { ipv6Groups, guardedLookup, pushEndpointError, MAX_PUSH_ENDPOINT, outboundLookup } from './net-guard.js';
 import { createIntegrations } from './integrations/index.js';
 import { integrationRoutes } from './integrations/routes.js';
@@ -176,6 +179,11 @@ if (CLOUD.on && CLOUD.problems.length) {
 }
 if (!CLOUD.on && !fs.existsSync(secretFile)) fs.writeFileSync(secretFile, crypto.randomBytes(32).toString('hex'), { mode: 0o600 });
 const SECRET = CLOUD.on ? CLOUD.secret : fs.readFileSync(secretFile, 'utf8').trim();
+const MAILER = CLOUD.on ? mailerFrom(process.env) : null;
+if (CLOUD.on && !MAILER) {
+  console.error('CLOUD_MODE needs a mailer: RESEND_API_KEY and RESEND_FROM_EMAIL (or JFIT_MAILER=console for a local trial). Not starting.');
+  process.exit(1);
+}
 // The Postgres adapters, loaded whole before anything reads them; null keeps the files.
 let pgStore = null;
 if (CLOUD.on) {
@@ -864,7 +872,8 @@ const PASSKEY_ROUTES = new Set([
 // device code in the body is the credential, never a Bearer.
 const SIGN_IN_ROUTES = new Set([
   'POST /api/login/password', 'POST /api/register/password', 'POST /api/login/password-reset',
-  'POST /api/device-link/options', 'POST /api/device-link/verify'
+  'POST /api/device-link/options', 'POST /api/device-link/verify',
+  'POST /api/email/start', 'POST /api/email/verify', 'POST /api/email/recover/options', 'POST /api/email/recover/verify'
 ]);
 // A verify error as the answer's body: a passkey made at an address that is not ORIGIN/RP_ID gets
 // the same `code` as the origin check's 403, so the app explains both alike.
@@ -2528,6 +2537,48 @@ function oauthRoutes() {
   };
 }
 
+/* ---------- JFit Cloud: confirmed e-mail and recovery (email/) ---------- */
+const tickets = createTickets();
+// The verified owner of an address first: an imported account may carry an unconfirmed one.
+const accountByEmail = email => db.users.find(u => u.email === email && u.emailVerifiedAt)
+  || db.users.find(u => u.email === email) || null;
+// A recovery by e-mail code, once its new passkey is verified: the passkey is added (on a full
+// profile in place of the one used longest ago), and everything signed in before it ends, as
+// "sign out everywhere" ends it.
+function recoverByEmail(req, res, user, cred) {
+  let dropped = null;
+  if (passkeyCount(user) >= MAX_PASSKEYS) {
+    const oldest = listPasskeys(db, user.id).slice().sort((a, b) => String(a.lastUsed || a.created || '').localeCompare(String(b.lastUsed || b.created || '')))[0];
+    if (oldest && !removePasskeyRecord(db, user.id, oldest.id, 1).error) dropped = oldest;
+  }
+  const added = addPasskeyRecord(db, user.id, cred);
+  if (added.error) {
+    audit(req, 'auth.recovery.fail', { ok: false, user, msg: added.code });
+    return json(res, 409, { error: added.error, code: added.code });
+  }
+  added.row.lastUsed = added.row.created;
+  user.emailVerifiedAt ||= new Date().toISOString();
+  user.sv = sessionVersion(user) + 1;
+  for (const [k, v] of pairings) if (v.uid === user.id) pairings.delete(k);
+  dropDeviceLinks(db, user.id);
+  presence.delete(user.id);
+  oidcApi?.forget(user.id);
+  for (const r of revokeTokens(db, user.id)) logToken(user.id, 'token.end', r);
+  saveDb();
+  audit(req, 'auth.recovery.ok', { user, msg: ['e-mail', dropped && `replaced ${dropped.name || 'a passkey'}`].filter(Boolean).join(', ') });
+  json(res, 200, { user: publicUser(user) }, { 'Set-Cookie': sessionCookie(user) });
+}
+let cloudRoutes = {};
+if (CLOUD.on) {
+  const codes = createCodes({ db: pgStore.db, secret: SECRET });
+  setInterval(() => codes.sweep().catch(e => console.error('e-mail code sweep', e.message)), 3600000).unref();
+  cloudRoutes = emailRoutes({
+    json, readBody, text, audit, auditFail, limitAddress, normalizeEmail, codes, tickets, mailer: MAILER,
+    accountByEmail, userById: id => db.users.find(u => u.id === id) || null,
+    passkeyOptions: user => moreOptions(user), putChallenge, takeChallenge, newPasskey, recover: recoverByEmail
+  });
+}
+
 const routes = {
   // 503 rather than a flag in a 200: the container healthcheck is `wget --spider`, which reads
   // the status and nothing else, and an instance that cannot write its data directory is exactly
@@ -2564,6 +2615,8 @@ const routes = {
       // `false` here the app does not ask. /api/me itself answers 401 as it always did: paired
       // phones, older apps and scripts read that status.
       signed_in: !!readSession(req),
+      // Present only on JFit Cloud: sign-up asks for an e-mail code first.
+      ...(CLOUD.on ? { cloud: true } : {}),
       // Only when on, so an instance without passwords answers exactly as it did before (#118).
       ...(PASSWORD_LOGIN ? { password_login: true } : {}),
       // Scoped tokens (Settings → API tokens), and whether /mcp is served beside the app: for a
@@ -2614,6 +2667,13 @@ const routes = {
       audit(req, 'auth.register.denied', { ok: false, name, msg: 'invite-rejected' });
       return json(res, 403, { error: 'a valid invite code is required', code: 'invite' });
     }
+    // JFit Cloud: an account is made for a confirmed address, once (email/routes.js).
+    const ticket = CLOUD.on ? text(body.ticket) : null;
+    if (CLOUD.on) {
+      const email = tickets.email(ticket);
+      if (!email) return json(res, 403, { error: 'confirm your e-mail first', code: 'email-unverified' });
+      if (accountByEmail(email)) return json(res, 409, { error: 'this e-mail already has a profile', code: 'account-exists' });
+    }
     const uid = crypto.randomBytes(12).toString('base64url');
     const options = await generateRegistrationOptions({
       rpName: RP_NAME, rpID: RP_ID,
@@ -2622,7 +2682,7 @@ const routes = {
       authenticatorSelection: { residentKey: 'required', userVerification: 'preferred' },
       excludeCredentials: []
     });
-    const cid = putChallenge({ kind: 'register', challenge: options.challenge, name, uid, code });
+    const cid = putChallenge({ kind: 'register', challenge: options.challenge, name, uid, code, ...(ticket ? { ticket } : {}) });
     json(res, 200, { cid, options });
   },
 
@@ -2665,7 +2725,16 @@ const routes = {
         return json(res, 403, { error: 'invite code is no longer valid, ask for a new one', code: 'invite' });
       }
     }
+    // Checked again here, with nothing awaited before the account is added.
+    let email = null;
+    if (CLOUD.on) {
+      email = tickets.email(c.ticket);
+      if (!email) return json(res, 403, { error: 'confirm your e-mail first', code: 'email-unverified' });
+      if (accountByEmail(email)) return json(res, 409, { error: 'this e-mail already has a profile', code: 'account-exists' });
+      tickets.burn(c.ticket);
+    }
     const user = { id: c.uid, name: c.name, created: new Date().toISOString() };
+    if (email) { user.email = email; user.emailVerifiedAt = user.created; }
     if (invite) { user.invitedBy = invite.code; invite.usedBy = user.id; invite.usedAt = user.created; }
     claimFirstAdmin(req, user);
     db.users.push(user);
@@ -3111,6 +3180,7 @@ const routes = {
 
   // Always there: more passkeys and device links need nothing an instance has to switch on.
   ...passkeyRoutes,
+  ...cloudRoutes,
   ...(oidcApi ? oidcApi.routes : {}),
 
   // `rev` is the server's own count of writes to this profile (also stored inside the document as

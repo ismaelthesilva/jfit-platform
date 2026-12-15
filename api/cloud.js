@@ -19,8 +19,11 @@ export function cloudConfig(env = process.env, log = console) {
   return { on: true, url, secret, vapid, problems };
 }
 
-// Settings the hosted version does not offer yet: they would write files a container does not keep.
+// Settings the hosted version does not offer yet.
 export function applyCloudDefaults(env = process.env) {
   env.MEDIA_UPLOADS = '0';
   env.LIBRARY = 'off';
+  // Every account starts with a confirmed e-mail: the other ways of making one are off.
+  env.PASSWORD_LOGIN = '0';
+  env.OIDC_ISSUER = '';
 }

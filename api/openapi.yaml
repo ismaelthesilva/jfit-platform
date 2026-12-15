@@ -417,7 +417,10 @@ paths:
         `startRegistration`) and sends the result to `/api/register/verify` together
         with the `cid`. Challenges are one-shot and expire after 5 minutes.
 
-        No session required.
+        No session required. On JFit Cloud (`cloud` in `/api/config`) a `ticket` from
+        `/api/email/verify` is required too: `403 email-unverified` without a valid one,
+        `409 account-exists` when the address already has a profile. Both are checked
+        again by `/api/register/verify`.
       security: []
       requestBody:
         required: true
@@ -427,6 +430,9 @@ paths:
               type: object
               required: [name]
               properties:
+                ticket:
+                  type: string
+                  description: 'JFit Cloud only: proof of a confirmed e-mail address.'
                 name:
                   type: string
                   maxLength: 40
@@ -1733,6 +1739,9 @@ paths:
       operationId: setAccountEmail
       summary: Set, change or remove the e-mail this profile may sign in with
       description: |
+        Not served on JFit Cloud, where password sign-in is off: the address confirmed at
+        sign-up does not change.
+
         An e-mail address to type at `POST /api/login/password` instead of the profile
         name. No mail is ever sent to it (there is no verification and no reset mail;
         resets stay the admin's one-time code), so it is only an identifier. Stored
@@ -5982,6 +5991,165 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
+
+  /api/email/start:
+    post:
+      tags: [auth]
+      operationId: emailStart
+      summary: 'JFit Cloud: send a one-time code to an e-mail address'
+      description: |
+        Only with `CLOUD_MODE` (404 otherwise). Sends a 6-digit code, valid 10 minutes;
+        the newest code replaces the older ones. The answer is the same whether or not an
+        account has the address. Limits: one code a minute and six an hour per address,
+        twenty an hour per network address. Audited as `auth.code.sent`, without the address.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email]
+              properties:
+                email: { type: string }
+                purpose: { type: string, enum: [verify, recover], default: verify }
+                lang: { type: string, description: 'Language of the mail: `pt…` for Portuguese, English otherwise.' }
+      responses:
+        '200':
+          description: Sent.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok: { type: boolean }
+                  resendAfter: { type: integer, description: Seconds before another code can be asked for. }
+        '400':
+          description: '`email-invalid`.'
+          content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+        '429':
+          description: '`rate-limited`, with `retryAfter` seconds (also the `Retry-After` header).'
+          content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+        '503':
+          description: '`email-unavailable`: the mail could not be sent.'
+          content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+
+  /api/email/verify:
+    post:
+      tags: [auth]
+      operationId: emailVerify
+      summary: 'JFit Cloud: trade the code for a ticket'
+      description: |
+        Only with `CLOUD_MODE`. A right code is used up and answers a `ticket` (valid 20
+        minutes) that `/api/register/options` and `/api/email/recover/options` take, and
+        whether a profile has the address. Five tries per code. Limits: 15 an hour per
+        address, 40 per ten minutes per network address. Audited as `auth.code.ok` or
+        `auth.code.fail`.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, code]
+              properties:
+                email: { type: string }
+                code: { type: string }
+      responses:
+        '200':
+          description: Confirmed.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ticket: { type: string }
+                  account: { type: boolean }
+                  name: { type: string, description: The profile name, when there is an account. }
+        '400':
+          description: '`email-invalid`, `code-invalid` or `code-expired`.'
+          content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+        '429':
+          description: '`code-attempts` (ask for a new code) or `rate-limited`.'
+          content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+
+  /api/email/recover/options:
+    post:
+      tags: [auth]
+      operationId: emailRecoverOptions
+      summary: 'JFit Cloud: start a new passkey for a lost account (step 1)'
+      description: Only with `CLOUD_MODE`. Takes the ticket of a confirmed address.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [ticket]
+              properties:
+                ticket: { type: string }
+      responses:
+        '200':
+          description: Ceremony options.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  cid: { type: string }
+                  options: { $ref: '#/components/schemas/WebAuthnRegistrationOptions' }
+                  id: { type: string }
+                  name: { type: string }
+        '403':
+          description: '`email-unverified` or `disabled`.'
+          content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+        '404':
+          description: '`no-account`.'
+          content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+
+  /api/email/recover/verify:
+    post:
+      tags: [auth]
+      operationId: emailRecoverVerify
+      summary: 'JFit Cloud: store the new passkey and sign in (step 2)'
+      description: |
+        Only with `CLOUD_MODE`. Adds the passkey (on a full profile in place of the one
+        used longest ago), ends every other session, scoped token, pairing code and device
+        link as "sign out everywhere" does, and sets a new session cookie. Audited as
+        `auth.recovery.ok`.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [cid, credential]
+              properties:
+                cid: { type: string }
+                credential: { $ref: '#/components/schemas/WebAuthnRegistrationCredential' }
+                name: { type: string, maxLength: 40 }
+      responses:
+        '200':
+          description: Added and signed in.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  user: { $ref: '#/components/schemas/SessionUser' }
+        '400':
+          description: '`challenge-expired`, `origin-mismatch`, or an attestation that did not verify.'
+          content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+        '403':
+          description: '`email-unverified` or `disabled`.'
+          content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+        '409':
+          description: '`passkey-limit` or the passkey is already registered.'
+          content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+
 
 components:
   securitySchemes:
