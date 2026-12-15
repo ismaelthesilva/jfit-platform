@@ -10,7 +10,7 @@ import { currentConsent, consentCurrent } from '../consent.js';
 const text = (v, n) => (typeof v === 'string' ? v.replace(/[\u0000-\u001f\u007f‪-‮⁦-⁩]/g, '').trim().slice(0, n) : '');
 const idOf = v => (typeof v === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(v) ? v : null);
 
-export function trainerRoutes({ json, readBody, readSession, requireAdmin, userById, isAdmin, audit, addressOf, org, perms, log, budgets, codeGuard, on, origin, notify, nutrition }) {
+export function trainerRoutes({ json, readBody, readSession, requireAdmin, userById, isAdmin, audit, addressOf, org, perms, log, budgets, codeGuard, on, origin, notify, nutrition, plan = null }) {
   // Everything below runs only with TRAINERS on and a session; refusals the store throws are the caller's to read.
   const guard = (budget, fn) => async (req, res) => {
     if (!on()) return json(res, 404, { error: 'trainers are off on this server', code: 'trainers-off' });
@@ -260,6 +260,11 @@ export function trainerRoutes({ json, readBody, readSession, requireAdmin, userB
 
     'POST /api/trainer/requests/answer': guard('trainer.answer', async (req, res, user) => {
       const body = await readBody(req);
+      if (body.accept === true) {
+        const asked = org.grant(idOf(body.id));
+        const no = asked && asked.granteeId === user.id && asked.status === 'pending' ? plan?.refuseClient(user, asked.memberId) : null;
+        if (no) return json(res, no.status, no.body);
+      }
       const g = org.answer(user.id, idOf(body.id), body.accept === true);
       const actor = { kind: 'trainer', id: user.id, name: user.name };
       log.append(g.memberId, { ev: body.accept === true ? 'grant.accept' : 'grant.decline', actor, grantId: g.id });

@@ -83,5 +83,7 @@ export function sharingError(e) {
   if (code === 'self') return t('That is your own code.')
   if (code === 'already-connected') return t('You are already connected to this trainer.')
   if (code === 'nothing-shared') return t('Share at least one thing, or tap Not now.')
+  if (code === 'view-only') return t('Your account is view only: your trial or plan has ended.')
+  if (code === 'trainer-full') return t('They cannot take on another client right now.')
   return e?.message || t('Something went wrong.')
 }

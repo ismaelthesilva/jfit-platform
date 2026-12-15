@@ -41,6 +41,20 @@ import { stampPut, highestStamp } from './sync-stamps.js';
 import { atomicWrite as durableWrite } from './durable.js';
 import { createFileStateStore } from './storage/state-file.js';
 import { createFileWatchStore } from './storage/watch-file.js';
+import { createFileOrgStore } from './storage/org-file.js';
+import { createAccountsStore } from './storage/accounts.js';
+import { createFileAccountsAdapter, AccountsUnreadable } from './storage/accounts-file.js';
+import { createFileAuditStore } from './storage/audit-file.js';
+import { useBackend } from './storage/backend.js';
+import { useAppSecret } from './storage/app-secret.js';
+import { cloudConfig, applyCloudDefaults } from './cloud.js';
+import { createCodes, createTickets } from './email/codes.js';
+import { mailerFrom } from './email/mailer.js';
+import { emailRoutes } from './email/routes.js';
+import { createBillingStore } from './billing/store.js';
+import { createAccess, VIEW_ONLY, PRO_REQUIRED } from './billing/access.js';
+import { NEEDS_PLAN, NEEDS_PRO } from './billing/gate.js';
+import { billingRoutes } from './billing/routes.js';
 import { ipv6Groups, guardedLookup, pushEndpointError, MAX_PUSH_ENDPOINT, outboundLookup } from './net-guard.js';
 import { createIntegrations } from './integrations/index.js';
 import { integrationRoutes } from './integrations/routes.js';
@@ -67,6 +81,9 @@ import { oidcConfig } from './oidc/config.js';
 import { createProvider } from './oidc/provider.js';
 import { oidcRoutes } from './oidc/routes.js';
 
+// JFit Cloud (cloud.js): off unless CLOUD_MODE=1 and JFIT_DATABASE_URL are both set.
+const CLOUD = cloudConfig(process.env);
+if (CLOUD.on) applyCloudDefaults(process.env);
 const PORT = +(process.env.PORT || 3000);
 const DATA = process.env.DATA_DIR || '/data';
 const RP_ID = process.env.RP_ID || 'localhost';
@@ -160,44 +177,47 @@ const lock = f => { try { fs.chmodSync(path.join(DATA, f), 0o600); } catch { /* 
 
 /* ---------- secret + db ---------- */
 const secretFile = path.join(DATA, 'secret');
-if (!fs.existsSync(secretFile)) fs.writeFileSync(secretFile, crypto.randomBytes(32).toString('hex'), { mode: 0o600 });
-const SECRET = fs.readFileSync(secretFile, 'utf8').trim();
+if (CLOUD.on && CLOUD.problems.length) {
+  console.error(`CLOUD_MODE needs ${CLOUD.problems.join(', ')}. Not starting.`);
+  process.exit(1);
+}
+if (!CLOUD.on && !fs.existsSync(secretFile)) fs.writeFileSync(secretFile, crypto.randomBytes(32).toString('hex'), { mode: 0o600 });
+const SECRET = CLOUD.on ? CLOUD.secret : fs.readFileSync(secretFile, 'utf8').trim();
+const MAILER = CLOUD.on ? mailerFrom(process.env) : null;
+if (CLOUD.on && !MAILER) {
+  console.error('CLOUD_MODE needs a mailer: RESEND_API_KEY and RESEND_FROM_EMAIL (or JFIT_MAILER=console for a local trial). Not starting.');
+  process.exit(1);
+}
+// The Postgres adapters, loaded whole before anything reads them; null keeps the files.
+let pgStore = null;
+if (CLOUD.on) {
+  useAppSecret(SECRET);
+  const { openPostgresBackend, BootError } = await import('./storage/pg/backend.js');
+  try { pgStore = await openPostgresBackend({ url: CLOUD.url }); }
+  catch (e) {
+    if (!(e instanceof BootError)) throw e;
+    console.error(`CLOUD_MODE cannot start: ${e.message}`);
+    process.exit(1);
+  }
+  useBackend(pgStore);
+}
 // Integrations (integrations/, docs/INTEGRATIONS.md): off unless INTEGRATIONS names some. Their
 // connections live in DATA_DIR/integrations/, sealed with a key derived from SECRET.
-const integrations = createIntegrations({ dataDir: DATA, secret: SECRET, version: '1' });
+const integrations = createIntegrations({ dataDir: DATA, secret: SECRET, version: '1', storage: pgStore?.integrations });
 
-const dbFile = path.join(DATA, 'db.json');
-// Every account, passkey and invite. Only a missing file starts empty: an unreadable one (a write
-// cut short by a power loss, a damaged restore) used to boot with no users at all, and the first
-// save then replaced it — every profile locked out, every training history orphaned, and with
-// FIRST_USER_ADMIN the first visitor made admin. Now the damaged file is kept aside and the copy
-// saveDb keeps of each version it writes (db.json.bak) is used; with neither readable the server
-// refuses to start, saying why, rather than start as a new instance.
-function loadDb() {
-  let raw;
-  try { raw = fs.readFileSync(dbFile, 'utf8'); }
-  catch (e) { if (e.code === 'ENOENT') return { users: [], creds: [], subs: [], invites: [] }; throw e; }
-  const parse = text => { const v = JSON.parse(text); if (!v || typeof v !== 'object' || Array.isArray(v)) throw new Error('not an object'); return v; };
-  try { return parse(raw); } catch (err) {
-    const aside = `${dbFile}.unreadable-${Date.now()}`;
-    try { fs.copyFileSync(dbFile, aside); } catch { /* the original stays where it is anyway */ }
-    console.error(`db.json cannot be read (${err.message}); kept a copy as ${path.basename(aside)}`);
-    try {
-      const bak = parse(fs.readFileSync(dbFile + '.bak', 'utf8'));
-      console.error('db.json: using db.json.bak, the copy of the last save');
-      return bak;
-    } catch {
-      console.error('db.json: no readable db.json.bak either. Refusing to start: restore db.json from a backup.');
-      process.exit(1);
-    }
+// Every account, passkey and invite, held in memory and saved whole (storage/accounts.js; on disk
+// db.json and db.json.bak, storage/accounts-file.js). An instance whose accounts cannot be read
+// does not start.
+function openAccounts() {
+  try { return createAccountsStore({ adapter: pgStore?.accounts || createFileAccountsAdapter({ file: path.join(DATA, 'db.json') }) }); }
+  catch (e) {
+    if (!(e instanceof AccountsUnreadable)) throw e;
+    console.error(e.message);
+    process.exit(1);
   }
 }
-let db = loadDb();
-db.users = db.users || [];
-db.creds = db.creds || [];
-db.subs = db.subs || [];
-db.invites = db.invites || [];
-db.deviceLinks = db.deviceLinks || [];   // unused one-time device links, hashed (device-link.js)
+const accounts = openAccounts();
+const db = accounts.db;
 const isAdmin = user => !!user && (user.admin === true || ADMIN_UIDS.includes(user.id));
 // One owner per instance, any number of admins. Admins run the place day to day (users, invites,
 // the Coach); the owner is the one admin the others cannot act on: only the owner appoints or
@@ -217,26 +237,15 @@ function ownerId() {
 const isOwner = user => !!user && isAdmin(user) && user.id === ownerId();
 // Studios, roles and grants (org.json), each member's sharing log (share/<uid>.json), and the one
 // check every trainer, gym and library route asks (permissions.js).
-const org = createOrgStore({ file: path.join(DATA, 'org.json'), leadMode: TRAINERS_LEAD_ACCESS });
-const shareLog = createShareLog({ dir: path.join(DATA, 'share'), keepDays: Math.max(0, +(process.env.SHARE_LOG_DAYS || 365) || 0) });
+const org = createOrgStore({ store: pgStore?.org || createFileOrgStore({ file: path.join(DATA, 'org.json') }), leadMode: TRAINERS_LEAD_ACCESS });
+const shareLog = createShareLog({ dir: path.join(DATA, 'share'), ...(pgStore ? { store: pgStore.share } : {}), keepDays: Math.max(0, +(process.env.SHARE_LOG_DAYS || 365) || 0) });
 const perms = createPermissions({
   org, userById: id => db.users.find(u => u.id === id) || null, isAdmin, isOwner,
   flags: () => ({ trainers: TRAINERS, adminDataView: ADMIN_DATA_VIEW, sharing: LIBRARY.on })
 });
 const budgets = createBudgets();
 const codeGuard = createCodeGuard();
-// 0600: db.json holds passkey credential material. It used to be covered by a blanket 0700 on
-// the whole directory; now that the directory stays traversable, the file carries its own mode.
-// Once the new version is on disk, a second copy of it goes to db.json.bak, the same durable
-// way: loadDb falls back to it. A copy of the version being replaced, as it used to be, lost
-// whatever the last save wrote (a profile just created) when db.json was later found unreadable.
-// A write cut short leaves the previous db.json.bak whole (temporary file and rename).
-function saveDb() {
-  const text = JSON.stringify(db, null, 2);
-  atomicWrite(dbFile, text, 0o600);
-  try { atomicWrite(dbFile + '.bak', text, 0o600); }
-  catch (e) { console.error('db.json.bak could not be written', e.message); }
-}
+const saveDb = () => accounts.save();
 // Flushed before and after the rename (durable.js): a host reset must not bring back the file
 // the client was told had been replaced.
 function atomicWrite(file, content, mode) { durableWrite(file, content, mode); }
@@ -244,10 +253,10 @@ function atomicWrite(file, content, mode) { durableWrite(file, content, mode); }
 // synced more writes ago than this merges on its next pull instead of taking the server's copy.
 const WID_KEEP = 50;
 // The members' training documents (state-<uid>.json) go through the state store (storage/state-file.js).
-const stateStore = createFileStateStore({ dir: DATA });
+const stateStore = pgStore?.state || createFileStateStore({ dir: DATA });
 // The watch relay's mailbox of a profile (watch-relay.js): the page's last snapshot and what its
 // Zepp OS watches sent. Small, rewritten whole like the state file (storage/watch-file.js).
-const watchStore = createFileWatchStore({ dir: DATA });
+const watchStore = pgStore?.watch || createFileWatchStore({ dir: DATA });
 // When a profile last fetched its document (GET /api/data). The document's own `_ts` moves only
 // on a push, so a device that only ever read — a second phone, a profile that trains elsewhere
 // and just looks — showed "last sync never" in the admin dashboard (QA 1.3.9). Kept on the user
@@ -256,7 +265,9 @@ const PULL_NOTE_MS = 10 * 60 * 1000;
 function notePull(user, now = Date.now()) {
   if (user.lastPull && now - user.lastPull < PULL_NOTE_MS) return;
   user.lastPull = now;
-  try { saveDb(); } catch (e) { console.error('db save failed', e.message); }
+  // Bookkeeping: a pull is answered whether or not this is stored.
+  try { if (pgStore) pgStore.queue.quietly(saveDb); else saveDb(); }
+  catch (e) { console.error('db save failed', e.message); }
 }
 // The later of the last push and the last pull.
 const lastSyncOf = (u, S) => Math.max(S?._ts || 0, u?.lastPull || 0) || null;
@@ -286,8 +297,11 @@ const records = v => (Array.isArray(v) ? v.filter(record) : []);
 /* ---------- push notifications (Web Push / VAPID) ---------- */
 const vapidFile = path.join(DATA, 'vapid.json');
 let vapid;
-try { vapid = JSON.parse(fs.readFileSync(vapidFile, 'utf8')); }
-catch { vapid = webpush.generateVAPIDKeys(); fs.writeFileSync(vapidFile, JSON.stringify(vapid), { mode: 0o600 }); }
+if (CLOUD.on) vapid = CLOUD.vapid;
+else {
+  try { vapid = JSON.parse(fs.readFileSync(vapidFile, 'utf8')); }
+  catch { vapid = webpush.generateVAPIDKeys(); fs.writeFileSync(vapidFile, JSON.stringify(vapid), { mode: 0o600 }); }
+}
 const VAPID_SUBJECT = process.env.VAPID_SUBJECT || (SECURE ? ORIGIN : 'mailto:admin@localhost');
 webpush.setVapidDetails(VAPID_SUBJECT, vapid.publicKey, vapid.privateKey);
 
@@ -850,7 +864,7 @@ const clearCookie = COOKIE === LEGACY_COOKIE
 // Authorization header is the only credential the route reads, and no browser attaches one.
 // The connector's OAuth registration and token exchange (oauth.js) are called by the assistant's
 // own server: the code and verifier in the body are the credential, and no cookie is read.
-const CSRF_EXEMPT = new Set(['POST /api/oauth/register', 'POST /api/oauth/token', 'POST /api/oauth/revoke', 'POST /api/pair/redeem', 'POST /api/watch/redeem', 'POST /api/watch/box', 'POST /api/oidc/app/redeem', 'PUT /api/token/data']);
+const CSRF_EXEMPT = new Set(['POST /api/oauth/register', 'POST /api/oauth/token', 'POST /api/oauth/revoke', 'POST /api/pair/redeem', 'POST /api/watch/redeem', 'POST /api/watch/box', 'POST /api/oidc/app/redeem', 'PUT /api/token/data', 'POST /api/billing/entitlements']);
 // The routes that answer to the credential in the body and never to a Bearer. No Bearer is the
 // credential that acts there, so none buys the shortcut below: any valid token would do, the
 // attacker's own included.
@@ -862,7 +876,8 @@ const PASSKEY_ROUTES = new Set([
 // device code in the body is the credential, never a Bearer.
 const SIGN_IN_ROUTES = new Set([
   'POST /api/login/password', 'POST /api/register/password', 'POST /api/login/password-reset',
-  'POST /api/device-link/options', 'POST /api/device-link/verify'
+  'POST /api/device-link/options', 'POST /api/device-link/verify',
+  'POST /api/email/start', 'POST /api/email/verify', 'POST /api/email/recover/options', 'POST /api/email/recover/verify'
 ]);
 // A verify error as the answer's body: a passkey made at an address that is not ORIGIN/RP_ID gets
 // the same `code` as the origin check's 403, so the app explains both alike.
@@ -1075,7 +1090,7 @@ const AUDIT_MAX = Math.max(0, +(process.env.AUDIT_MAX || 5000) || 0);     // 0 =
 const AUDIT_DAYS = Math.max(0, +(process.env.AUDIT_DAYS || 90) || 0);     // 0 = no age cap
 const AUDIT_IP = /^full$/i.test(process.env.AUDIT_IP || '') ? 'full'
   : /^(1|true|yes|on|net)$/i.test(process.env.AUDIT_IP || '') ? 'net' : 'off';
-const auditFile = path.join(DATA, 'audit.log');
+const auditStore = pgStore?.audit || createFileAuditStore({ file: path.join(DATA, 'audit.log') });
 let auditSeq = 0;      // never reset, not even by a clear — a wiped log leaves a visible id gap
 let auditCount = 0;
 
@@ -1102,16 +1117,7 @@ function clientIp(req) {
   return g ? g + '::/48' : null;
 }
 
-function auditLines() {
-  let text;
-  try { text = fs.readFileSync(auditFile, 'utf8'); } catch { return []; }
-  const rows = [];
-  for (const line of text.split('\n')) {
-    if (!line) continue;
-    try { const r = JSON.parse(line); if (r && r.id && r.ev) rows.push(r); } catch { /* torn line */ }
-  }
-  return rows;
-}
+const auditLines = () => auditStore.rows();
 // Retention is a cap, not an archive: age first, then the newest AUDIT_MAX of what's left.
 function auditKeep(rows) {
   let out = rows;
@@ -1125,7 +1131,7 @@ function compactAudit() {
   const keep = auditKeep(rows);
   auditCount = keep.length;
   if (keep.length === rows.length) return;
-  try { atomicWrite(auditFile, keep.map(r => JSON.stringify(r)).join('\n') + (keep.length ? '\n' : '')); }
+  try { auditStore.replace(keep); }
   catch (e) { console.error('audit compact failed', e.message); }
 }
 
@@ -1144,7 +1150,7 @@ function audit(req, ev, f = {}) {
   if (f.act) rec.act = String(f.act).slice(0, 40);
   const ip = clientIp(req);
   if (ip) rec.ip = ip;
-  try { fs.appendFileSync(auditFile, JSON.stringify(rec) + '\n'); }
+  try { auditStore.append(rec); }
   catch (e) { return console.error('audit write failed', e.message); }
   // Amortized: a 5000-event cap rewrites the file once per ~1250 events.
   if (AUDIT_MAX && ++auditCount > AUDIT_MAX * 1.25) compactAudit();
@@ -1583,6 +1589,7 @@ function removeAccount(u) {
   dropWatchCodes(watchCodes, u.id);
   revokeTokens(db, u.id);
   presence.delete(u.id);
+  billing?.store.remove(u.id);
   // The training history and any Coach credential of theirs, both outside db.json.
   try { stateStore.remove(u.id); } catch { /* already gone */ }
   try { watchStore.remove(u.id); } catch { /* already gone */ }
@@ -2362,11 +2369,18 @@ const trainerRolesOf = uid => {
   const r = org.rolesOf(uid);
   return { trainer: r.freeTrainer || r.staff.some(x => x.role === 'trainer' && org.activeGym(x.gymId)), lead: r.staff.some(x => x.role === 'lead' && org.activeGym(x.gymId)) };
 };
+// JFit Cloud's plans (billing/) as the trainer routes ask them. `billing` is assigned further down,
+// so it is read at the time of a request; on a self-hosted server nothing is ever refused.
+const planHooks = {
+  refuseClient: (trainer, memberId) => billing?.access.refuseClient(trainer, memberId) || null,
+  refuseWrite: user => (billing && !billing.access.of(user).canWrite ? VIEW_ONLY : null)
+};
 const trainerApi = trainerRoutes({
   json, readBody, readSession, requireAdmin, isAdmin, audit, origin: ORIGIN,
   userById: id => db.users.find(u => u.id === id) || null,
   addressOf: req => limitAddress(req),
-  org, perms, log: shareLog, budgets, codeGuard, on: () => TRAINERS, notify: trainerNotify, nutrition: NUTRITION
+  org, perms, log: shareLog, budgets, codeGuard, on: () => TRAINERS, notify: trainerNotify, nutrition: NUTRITION,
+  plan: planHooks
 });
 // OIDC (#130): its own burst budget per address, and wrong states, tokens or codes count
 // toward the same address pause the other sign-in routes use.
@@ -2394,6 +2408,39 @@ const oidcOnlyRefused = (res, user) => {
 const OIDC_ONLY_SIGNUPS = new Set(['POST /api/register/options', 'POST /api/register/verify', 'POST /api/register/password']);
 // Offers to stay with a trainer privately run out after 30 days even if nobody opens the app.
 if (TRAINERS) { const offerSweep = setInterval(() => { try { org.expireOffers(); } catch (e) { console.error('org offers', e.message); } }, 3600000); offerSweep.unref?.(); }
+
+/* ---------- JFit Cloud: plans and trials (billing/) ---------- */
+let billing = null;
+if (CLOUD.on) {
+  const store = await createBillingStore({ db: pgStore.db, queue: pgStore.queue });
+  const { emailHash } = createCodes({ db: pgStore.db, secret: SECRET });
+  const userById = id => db.users.find(u => u.id === id) || null;
+  const access = createAccess({ store, org, userById, emailHash, isExempt: u => isAdmin(u) });
+  const secret = String(process.env.BILLING_WEBHOOK_SECRET || '').trim();
+  if (secret && secret.length < 32) console.warn('BILLING_WEBHOOK_SECRET is shorter than 32 characters: the billing endpoint is off');
+  if (!secret) console.warn('BILLING_WEBHOOK_SECRET is not set: the billing endpoint is off');
+  billing = {
+    store, access,
+    routes: billingRoutes({
+      json, readSession, audit, store, access, org, emailHash, userById,
+      secret: secret.length >= 32 ? secret : null,
+      userByEmail: v => { const email = normalizeEmail(v); return db.users.find(u => u.email === email && u.emailVerifiedAt) || null; },
+      // Paying for Pro is what makes a trainer on JFit Cloud.
+      onPro: user => { if (TRAINERS && !org.rolesOf(user.id).freeTrainer) org.setFreeTrainer(user.id, true, 'billing'); },
+      billingUrl: String(process.env.JFIT_BILLING_URL || '').trim()
+    })
+  };
+}
+// Sends the refusal `no` ({ status, body }) if there is one.
+const refused = (res, no) => { if (no) json(res, no.status, no.body); return !!no; };
+// A view-only account changes nothing but what billing/gate.js leaves open.
+function planRefuses(req, res, key) {
+  if (!billing || !(NEEDS_PLAN.has(key) || NEEDS_PRO.has(key))) return false;
+  const user = readSession(req);
+  if (!user) return false;   // the handler answers 401, or reads its own token
+  if (NEEDS_PRO.has(key)) return refused(res, billing.access.isPro(user) ? null : PRO_REQUIRED);
+  return refused(res, billing.access.of(user).canWrite ? null : VIEW_ONLY);
+}
 
 /* ---------- the MCP connector's OAuth (oauth.js) ---------- */
 const APP_BASE = String(process.env.BASE_PATH || '').replace(/\/+$/, '');
@@ -2535,6 +2582,49 @@ function oauthRoutes() {
   };
 }
 
+/* ---------- JFit Cloud: confirmed e-mail and recovery (email/) ---------- */
+const tickets = createTickets();
+// The verified owner of an address first: an imported account may carry an unconfirmed one.
+const accountByEmail = email => db.users.find(u => u.email === email && u.emailVerifiedAt)
+  || db.users.find(u => u.email === email) || null;
+// A recovery by e-mail code, once its new passkey is verified: the passkey is added (on a full
+// profile in place of the one used longest ago), and everything signed in before it ends, as
+// "sign out everywhere" ends it.
+function recoverByEmail(req, res, user, cred) {
+  let dropped = null;
+  if (passkeyCount(user) >= MAX_PASSKEYS) {
+    const oldest = listPasskeys(db, user.id).slice().sort((a, b) => String(a.lastUsed || a.created || '').localeCompare(String(b.lastUsed || b.created || '')))[0];
+    if (oldest && !removePasskeyRecord(db, user.id, oldest.id, 1).error) dropped = oldest;
+  }
+  const added = addPasskeyRecord(db, user.id, cred);
+  if (added.error) {
+    audit(req, 'auth.recovery.fail', { ok: false, user, msg: added.code });
+    return json(res, 409, { error: added.error, code: added.code });
+  }
+  added.row.lastUsed = added.row.created;
+  user.emailVerifiedAt ||= new Date().toISOString();
+  billing?.access.ensureRow(user);
+  user.sv = sessionVersion(user) + 1;
+  for (const [k, v] of pairings) if (v.uid === user.id) pairings.delete(k);
+  dropDeviceLinks(db, user.id);
+  presence.delete(user.id);
+  oidcApi?.forget(user.id);
+  for (const r of revokeTokens(db, user.id)) logToken(user.id, 'token.end', r);
+  saveDb();
+  audit(req, 'auth.recovery.ok', { user, msg: ['e-mail', dropped && `replaced ${dropped.name || 'a passkey'}`].filter(Boolean).join(', ') });
+  json(res, 200, { user: publicUser(user) }, { 'Set-Cookie': sessionCookie(user) });
+}
+let cloudRoutes = {};
+if (CLOUD.on) {
+  const codes = createCodes({ db: pgStore.db, secret: SECRET });
+  setInterval(() => codes.sweep().catch(e => console.error('e-mail code sweep', e.message)), 3600000).unref();
+  cloudRoutes = emailRoutes({
+    json, readBody, text, audit, auditFail, limitAddress, normalizeEmail, codes, tickets, mailer: MAILER,
+    accountByEmail, userById: id => db.users.find(u => u.id === id) || null,
+    passkeyOptions: user => moreOptions(user), putChallenge, takeChallenge, newPasskey, recover: recoverByEmail
+  });
+}
+
 const routes = {
   // 503 rather than a flag in a 200: the container healthcheck is `wget --spider`, which reads
   // the status and nothing else, and an instance that cannot write its data directory is exactly
@@ -2571,6 +2661,8 @@ const routes = {
       // `false` here the app does not ask. /api/me itself answers 401 as it always did: paired
       // phones, older apps and scripts read that status.
       signed_in: !!readSession(req),
+      // Present only on JFit Cloud: sign-up asks for an e-mail code first.
+      ...(CLOUD.on ? { cloud: true } : {}),
       // Only when on, so an instance without passwords answers exactly as it did before (#118).
       ...(PASSWORD_LOGIN ? { password_login: true } : {}),
       // Scoped tokens (Settings → API tokens), and whether /mcp is served beside the app: for a
@@ -2621,6 +2713,13 @@ const routes = {
       audit(req, 'auth.register.denied', { ok: false, name, msg: 'invite-rejected' });
       return json(res, 403, { error: 'a valid invite code is required', code: 'invite' });
     }
+    // JFit Cloud: an account is made for a confirmed address, once (email/routes.js).
+    const ticket = CLOUD.on ? text(body.ticket) : null;
+    if (CLOUD.on) {
+      const email = tickets.email(ticket);
+      if (!email) return json(res, 403, { error: 'confirm your e-mail first', code: 'email-unverified' });
+      if (accountByEmail(email)) return json(res, 409, { error: 'this e-mail already has a profile', code: 'account-exists' });
+    }
     const uid = crypto.randomBytes(12).toString('base64url');
     const options = await generateRegistrationOptions({
       rpName: RP_NAME, rpID: RP_ID,
@@ -2629,7 +2728,7 @@ const routes = {
       authenticatorSelection: { residentKey: 'required', userVerification: 'preferred' },
       excludeCredentials: []
     });
-    const cid = putChallenge({ kind: 'register', challenge: options.challenge, name, uid, code });
+    const cid = putChallenge({ kind: 'register', challenge: options.challenge, name, uid, code, ...(ticket ? { ticket } : {}) });
     json(res, 200, { cid, options });
   },
 
@@ -2672,7 +2771,16 @@ const routes = {
         return json(res, 403, { error: 'invite code is no longer valid, ask for a new one', code: 'invite' });
       }
     }
+    // Checked again here, with nothing awaited before the account is added.
+    let email = null;
+    if (CLOUD.on) {
+      email = tickets.email(c.ticket);
+      if (!email) return json(res, 403, { error: 'confirm your e-mail first', code: 'email-unverified' });
+      if (accountByEmail(email)) return json(res, 409, { error: 'this e-mail already has a profile', code: 'account-exists' });
+      tickets.burn(c.ticket);
+    }
     const user = { id: c.uid, name: c.name, created: new Date().toISOString() };
+    if (email) { user.email = email; user.emailVerifiedAt = user.created; }
     if (invite) { user.invitedBy = invite.code; invite.usedBy = user.id; invite.usedAt = user.created; }
     claimFirstAdmin(req, user);
     db.users.push(user);
@@ -2685,6 +2793,8 @@ const routes = {
       created: user.created, lastUsed: user.created
     });
     saveDb();
+    // JFit Cloud: the 30 day trial starts with the account.
+    billing?.access.ensureRow(user);
     audit(req, 'auth.register.ok', { user, msg: invite ? invite.code : null });
     json(res, 200, { user: publicUser(user) }, { 'Set-Cookie': sessionCookie(user) });
   },
@@ -3079,6 +3189,7 @@ const routes = {
     // and the write is stamped like any other writer's that does not stamp (sync-stamps.js).
     'PUT /api/token/data': async (req, res) => {
       const t = tokenAuth(req, res); if (!t) return;
+      if (billing && refused(res, billing.access.of(t.user).canWrite ? null : VIEW_ONLY)) return;
       const body = await readBody(req);
       if (!body.state || typeof body.state !== 'object' || Array.isArray(body.state)) return json(res, 400, { error: 'state required' });
       if (!Number.isInteger(body.baseRev)) return json(res, 400, { error: 'baseRev required: write over the revision you read', code: 'base-rev' });
@@ -3118,6 +3229,8 @@ const routes = {
 
   // Always there: more passkeys and device links need nothing an instance has to switch on.
   ...passkeyRoutes,
+  ...cloudRoutes,
+  ...(billing ? billing.routes : {}),
   ...(oidcApi ? oidcApi.routes : {}),
 
   // `rev` is the server's own count of writes to this profile (also stored inside the document as
@@ -3589,7 +3702,7 @@ const routes = {
   // Owner only: an admin who could clear it could erase the trace of what they did.
   'POST /api/admin/audit/clear': async (req, res) => {
     const admin = requireOwner(req, res); if (!admin) return;
-    try { fs.unlinkSync(auditFile); } catch { /* nothing logged yet */ }
+    auditStore.clear();
     auditCount = 0;
     audit(req, 'admin.audit.clear', { user: admin });
     json(res, 200, { ok: true });
@@ -3612,7 +3725,7 @@ const routes = {
   ...trainerApi.routes,
   ...dashboardRoutes({
     json, readBody, audit, origin: ORIGIN, userById: id => db.users.find(u => u.id === id) || null,
-    org, perms, log: shareLog, budgets, notify: trainerNotify, nutrition: NUTRITION, helpers: trainerApi.helpers,
+    org, perms, log: shareLog, budgets, notify: trainerNotify, nutrition: NUTRITION, helpers: trainerApi.helpers, plan: planHooks,
     state: { read: uid => readStateCached(uid), write: writeStateAs },
     media: MEDIA_ON ? { file: (uid, hash) => MEDIA.file(uid, hash), send: sendMediaFile } : null
   }),
@@ -3643,7 +3756,11 @@ coachJobs.setProposalHook((uid, pending) => {
   });
 });
 integrations.start();
-startCadence({ users: () => db.users.filter(u => !u.disabled), userNow, skip: uid => !stateSummary(uid)?.consent });
+startCadence({
+  users: () => db.users.filter(u => !u.disabled), userNow,
+  // Nor a paid run for a view-only account (JFit Cloud).
+  skip: uid => !stateSummary(uid)?.consent || !!planHooks.refuseWrite(db.users.find(u => u.id === uid))
+});
 startWarmup();
 
 // node's requestTimeout is one number for every route, and it is half an hour (below) for the
@@ -3670,7 +3787,7 @@ function bodyDeadline(req) {
 // The Capacitor WebView origins of the Android and iOS app.
 const APP_ORIGINS = new Set(['https://localhost', 'capacitor://localhost', 'http://localhost']);
 
-const server = http.createServer(async (req, res) => {
+const handleRequest = async (req, res) => {
   bodyDeadline(req);
   // Same-origin (the deployed nginx-proxied web app) never triggers CORS, so this only matters
   // for the paired mobile app calling in from its own WebView origin. It carries no cookie
@@ -3749,6 +3866,7 @@ const server = http.createServer(async (req, res) => {
     const wait = AUTH_BURST.take(addr) || (kind ? ADDR_FAILS.retryAfter(kind + '|' + addr) : 0);
     if (wait) return tooMany(res, wait);
   }
+  if (planRefuses(req, res, key)) return;
   try { await handler(req, res); }
   catch (e) {
     if (e?.clientGone) { console.warn(key, 'client went away mid-body:', e.message); return; }
@@ -3769,7 +3887,43 @@ const server = http.createServer(async (req, res) => {
     console.error(key, e);
     if (!res.headersSent) json(res, 500, { error: 'server error' });
   }
-});
+};
+// CLOUD_MODE: the answer waits for the request's writes to reach Postgres (storage/pg/http.js), and
+// the caller's own document is read again if something else wrote it.
+let holdForStore = null;
+if (pgStore) {
+  const { holdResponse } = await import('./storage/pg/http.js');
+  const { Conflict } = await import('./storage/pg/mirror.js');
+  const failed = req => errors => {
+    const clash = errors.find(e => e instanceof Conflict);
+    if (!clash) return { status: 503, body: { error: 'the change could not be saved, try again', code: 'storage-unavailable' } };
+    // The same answer PUT /api/data gives for a stale `baseRev`, with the stored document.
+    if (clash.table === 'user_state' && req.method === 'PUT') {
+      const cur = clash.doc === null ? null : JSON.parse(clash.doc);
+      return { status: 409, body: { error: 'conflict', rev: cur?._rev || 0, state: forClient(cur) } };
+    }
+    return { status: 409, body: { error: 'conflict' } };
+  };
+  holdForStore = (req, res) => pgStore.queue.run(async ctx => {
+    holdResponse(res, ctx, failed(req));
+    if (req.url.startsWith('/api/data')) {
+      const user = readSession(req);
+      if (user) {
+        try { await pgStore.state.refresh(user.id); }
+        catch (e) { console.error('state refresh', e.message); return json(res, 503, { error: 'the profile cannot be read right now', code: 'storage-unavailable' }); }
+      }
+    }
+    await handleRequest(req, res);
+  });
+  // A stop waits for the writes that no answer is waiting on (the activity log, push bookkeeping).
+  for (const signal of ['SIGINT', 'SIGTERM']) {
+    process.once(signal, () => {
+      setTimeout(() => process.exit(0), 8000).unref();
+      pgStore.close().catch(e => console.error('postgres close', e.message)).finally(() => process.exit(0));
+    });
+  }
+}
+const server = http.createServer(holdForStore || handleRequest);
 // Node's default of 300 s for a whole request would answer 408 to a 40 MB video on a ~1 Mbit/s
 // uplink. Half an hour covers that; a stalled upload is cut much sooner by its own 60 s idle
 // timer in media.js, a client that never finishes its headers still meets headersTimeout, and

@@ -20,7 +20,7 @@ function world({ trainers = true, adminDataView = false, leadMode = 'row' } = {}
     { id: 'off', name: 'Otto', disabled: true },
   ];
   const flags = { trainers, adminDataView, sharing: true };
-  const org = createOrgStore({ file: null, leadMode });
+  const org = createOrgStore({ leadMode });
   const byId = id => users.find(u => u.id === id) || null;
   const { can } = createPermissions({ org, userById: byId, isAdmin: u => !!u?.admin, isOwner: u => !!u?.owner, flags: () => flags });
   const fit = org.createGym({ name: 'FitBox', contact: 'privacy@fitbox.test' });

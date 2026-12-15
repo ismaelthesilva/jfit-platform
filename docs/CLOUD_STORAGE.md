@@ -1,17 +1,19 @@
 # JFit Cloud: storage and sign-in design
 
-Status: **draft for review. No application code has been changed.**
+Status: **built: storage, e-mail sign-up and plans; see "Progress" and [the handoff](CLOUD_STORAGE_HANDOFF.md).**
 Scope: the hosted JFit (Plus and Pro plans) on Postgres (Neon). The self-hosted, free version keeps
 working exactly as it does today (JSON files in `DATA_DIR`).
 
 ## 1. Goals and rules
 
-1. One codebase. `STORAGE=file` (default, self-hosted) or `STORAGE=postgres` (`DATABASE_URL` set).
+1. One codebase. Files by default (self-hosted); Postgres when `CLOUD_MODE=1` and
+   `JFIT_DATABASE_URL` are both set.
 2. Standard Postgres only (no Neon-only features in the schema), so the database can move.
 3. Keep today's sync contract: per-user document, server-owned `_rev`, compare-and-set, merge in
    `sync-stamps.js` mirroring `frontend/src/lib/sync-merge.js`. The client does not change.
 4. Cloud accounts have a **verified e-mail**. Self-hosted accounts keep the optional e-mail.
-5. Billing lives in `jackie-platform` (Stripe). The API only reads an `entitlements` table.
+5. Billing lives in `jackie-platform` (Stripe). It changes plans through a signed endpoint of the API
+   (section 11); only the API writes the `entitlements` table.
 6. Never commit secrets. Connection strings live in the host's environment and in the local
    `.env.local.jfit` (git-ignored).
 
@@ -269,14 +271,14 @@ is registered**; changing it later invalidates every passkey.
 
 | Name | Where | Purpose |
 | --- | --- | --- |
-| `STORAGE=postgres`, `CLOUD_MODE=1` | API host | select the adapter, turn on verified e-mail |
-| `DATABASE_URL` | API host, `.env.local.jfit` | pooled connection |
-| `DATABASE_URL_UNPOOLED` | migration runs only | direct connection |
-| `APP_SECRET`, `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` | API host | replace the `secret` and `vapid.json` files |
+| `CLOUD_MODE=1` | API host | with `JFIT_DATABASE_URL`: Postgres adapters and the cloud behaviour |
+| `JFIT_DATABASE_URL` | API host, `.env.local.jfit` | pooled connection (secret) |
+| `JFIT_DATABASE_URL_UNPOOLED` | migration runs only | direct connection (secret) |
+| `APP_SECRET`, `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` | API host | required in cloud; replace the `secret` and `vapid.json` files (secret) |
 | `RESEND_API_KEY`, `RESEND_FROM_EMAIL` | API host | e-mail codes |
 | `RP_ID`, `ORIGIN`, `RP_NAME` | API host | passkeys (already used today) |
-| `BILLING_WEBHOOK_SECRET` | API host and Vercel (`jackie-platform`) | signs the entitlement updates |
-| `S3_*` / `R2_*` | API host | media bucket |
+| `BILLING_WEBHOOK_SECRET` | API host and Vercel (`jackie-platform`) | signs the entitlement updates (secret) |
+| `JFIT_BILLING_URL` | API host | where a plan is bought; the web app links to it |
 
 The API host does not read Vercel's variables, and `jackie-platform` does not read the API host's.
 Each side only gets what it uses.
@@ -293,6 +295,7 @@ Decided (2026-12-13):
    Passkey `RP_ID=jackiesouto.com`, `ORIGIN=https://app.jackiesouto.com`. Resend sends from a
    verified `jackiesouto.com` address.
 4. **Pro trial requires a card up front. Plus trial has no card.**
+   The rules as built are under "Plans and trials" in the progress notes.
 
 Open:
 - User uploads in the cloud are **off at launch** (`MEDIA_UPLOADS=0`). Cloudflare R2 (proposal) is the
@@ -319,7 +322,142 @@ Open:
 - Done (phase 1, step 2): the watch mailbox goes through `storage/watch-file.js` and the sharing
   log through `storage/share-file.js` (used by `share-log.js`). The three per-member stores share
   `storage/file-doc.js`. Same behaviour, same files.
-- Next: the same extraction for `org.json`, then `db.json` (accounts), then the Postgres adapter
-  with the request-scoped preload described in section 3b.
-- Known, not caused by this work: `library-unit.test.js` "the real catalogue list blocks every
-  built-in media file" fails because it expects far more catalogue hashes than JFit's own 300 clips.
+- Done (phase 1, step 3): `org.json` goes through `storage/org-file.js` (`load`, `save`). The org
+  store keeps its in-memory object and its single `mutate()` path; the adapter keeps the `.bak`
+  fallback. Same behaviour, same files.
+- Done (phase 1, step 4): `db.json` goes through `storage/accounts.js` (the in-memory `db` object,
+  `save()`, `onSave()`) over `storage/accounts-file.js` (same recovery: cut-short file, `.bak`,
+  refuse to start). The audit log goes through `storage/audit-file.js`, integrations through
+  `storage/integrations-file.js`, the coach's three kinds of file through `storage/coach-file.js`;
+  `storage/backend.js` picks the adapters for the modules below `server.js`. `secret` and
+  `vapid.json` stay as they are (section 8).
+- Not moved: the shared library (`shared/`) and uploads, which are files for object storage.
+- Next: the Postgres adapter.
+- Done (phase 2): Postgres adapters for every store above (`storage/pg/`), migration
+  `002_adapters.sql`, the importer `storage/import-files.js`, a conformance suite that runs the same
+  tests on files and on Postgres (PGlite; `JFIT_TEST_DATABASE_URL` runs it on a local Postgres), and
+  end-to-end server tests in `CLOUD_MODE`.
+
+### How the Postgres adapters work (decided while building)
+
+- **Everything is mirrored in memory**, the per-member documents included, loaded at boot. The
+  request-scoped preload of section 3b only re-reads the caller's own state if its `rev` moved.
+  Loading per request was not enough: reminders, nudges, the trainer dashboard and the coach read
+  other members' documents synchronously, and a miss there would look like an empty profile. Memory
+  grows with the stored data; an LRU with a wider preload is the next step if that gets large.
+- **Writes** are queued in order. A response is held until its request's writes are committed; if
+  one fails the answer is `503 storage-unavailable` (or `409 conflict`, with the stored document for
+  `PUT /api/data`) and none of the handler's headers are sent. Bookkeeping writes (activity log,
+  last pull, the integrations outbox) hold no answer.
+- A failed document write is undone in memory. A failed accounts or org save stays in memory and
+  goes with the next save, as a failed file write does today.
+- `rev` is a per-row compare-and-set; for `user_state` it follows the document's `_rev`.
+- Rows keep the record exactly as the files do (`data` column); the typed columns of 001 are copies.
+  002 drops the foreign keys on accounts and org tables (the application owns integrity, and one
+  orphan row would fail every later save), and stores documents as `json`, which keeps NUL escapes.
+- **One instance only.** A second one would overwrite accounts and org from its own memory.
+- With `CLOUD_MODE=1` but no `JFIT_DATABASE_URL` the server warns and runs on files.
+- `MEDIA_UPLOADS` and `LIBRARY` are forced off in the cloud: both write files.
+- A `pglite:<folder>` URL runs the API on PGlite, for local trials (development dependency).
+- Done (phase 3): verified e-mail sign-up and recovery in `CLOUD_MODE` (`api/email/`, migration
+  `003_email_signup.sql`, `frontend/src/components/EmailAuth.jsx`).
+
+### E-mail sign-up and recovery (decided while building)
+
+- Order: e-mail, code, then name and passkey. No unverified account is ever created, so section 5's
+  "unverified user" and its `email_codes.user_id` are not used; a code is tied to a keyed hash of
+  the address. A right code buys a 20 minute in-memory ticket that registration and recovery take.
+- Code: 6 digits, **10 minutes** (the doc's earlier 15 is replaced), 5 tries, single use, newest
+  only. Limits per address: 1 a minute, 6 an hour to send, 15 an hour to try; per network address:
+  20 an hour to send, 40 per 10 minutes to try. Set `TRUST_PROXY=1` behind a proxy.
+- `POST /api/email/start` answers the same for every address. Only a right code tells its sender
+  whether a profile exists.
+- Recovery adds a passkey and ends every session, scoped token, pairing code and device link.
+- Off in the cloud so every account has a confirmed address: password sign-in and OIDC.
+  `POST /api/account/email` is therefore not served. Imported accounts keep their unconfirmed
+  address; a code to it recovers the account and confirms it.
+- Mailer: `RESEND_API_KEY` + `RESEND_FROM_EMAIL`, or `JFIT_MAILER=console` / `file:<path>` for local
+  trials. Without one `CLOUD_MODE` does not start.
+- Done (phase 4): plans, trials, view-only, the client limit and the signed billing endpoint
+  (`api/billing/`, migration `004_entitlements.sql`, `frontend/src/components/Plan.jsx`).
+
+### Plans and trials (decided while building)
+
+- **Plus trial:** starts with the account, 30 days, no card. An account without a row (imported
+  from a self-hosted server) starts it the first time it is asked about.
+- **Pro trial:** only billing records it (`status: trialing`), after it has the card.
+- **One trial per plan per confirmed e-mail.** `trial_claims` keeps a keyed hash of the address
+  (with `APP_SECRET`, so rotating that secret forgets the claims) and outlives the account. A Plus
+  member can still try Pro.
+- **Write access:** `active`; `trialing` until `trial_ends_at`; `past_due` and `canceled` until
+  `period_ends_at`; admins always; a member with an active connection to a trainer whose Pro (paid
+  or in trial) is live. Otherwise the account is view-only.
+- **View-only** refuses with `402 view-only` what `api/billing/gate.js` lists; a test holds every
+  changing route in `openapi.yaml` to one of its lists. Reading, exporting, signing in, connecting
+  to a trainer, leaving and deleting stay open. The app keeps unsent changes on the device and
+  sends them once the account can write again. No plan logic deletes data.
+- **Pro:** needed to make invite codes, change, assign or comment, and to take on a client. The
+  limit is 20 distinct members with an active trainer grant plus `extraClients`; it is checked when
+  a connection is accepted. Lowering it ends nothing. Billing turning a Pro on also gives the
+  account the free-trainer role (`TRAINERS=1` must be set).
+- The store apps (Android, iPhone) show the state but no link to buy: their payment rules.
+
+## 11. The billing endpoint (contract for `jackie-platform`)
+
+`POST https://app.jackiesouto.com/api/billing/entitlements`, only with `CLOUD_MODE` and
+`BILLING_WEBHOOK_SECRET` (32 characters or more, the same on both sides).
+
+| Header | Value |
+| --- | --- |
+| `Content-Type` | `application/json` |
+| `X-JFit-Timestamp` | Unix time in seconds, at most 300 s from the API's clock |
+| `X-JFit-Signature` | `v1=` + hex HMAC-SHA256(secret, timestamp + `.` + the raw body) |
+| `Idempotency-Key` | the body's `eventId` |
+
+Body (up to 16 KB). Each event is the whole state of the account's plan, not a difference.
+
+| Field | | |
+| --- | --- | --- |
+| `eventId` | required | unique per change, e.g. the Stripe event id |
+| `occurredAt` | required | ISO 8601; an event older than the stored one is not applied |
+| `userId` or `email` | one required | the JFit account id, or its confirmed address |
+| `plan` | required | `free`, `plus`, `pro` |
+| `status` | required | `trialing`, `active`, `past_due`, `canceled`, `expired` |
+| `trialEndsAt` | for `trialing` | ISO 8601 |
+| `periodEndsAt` | | access for `past_due` and `canceled` lasts until then; send it |
+| `extraClients` | | Pro clients bought on top of 20; absent means none |
+| `stripeCustomerId`, `stripeSubscriptionId` | | stored for reference |
+
+```js
+const raw = JSON.stringify(event)
+const ts = Math.floor(Date.now() / 1000)
+const signature = 'v1=' + crypto.createHmac('sha256', secret).update(`${ts}.${raw}`).digest('hex')
+await fetch(url, { method: 'POST', body: raw, headers: { 'Content-Type': 'application/json',
+  'X-JFit-Timestamp': String(ts), 'X-JFit-Signature': signature, 'Idempotency-Key': event.eventId } })
+```
+
+```json
+{ "eventId": "evt_1Q", "occurredAt": "2027-01-05T10:00:00Z", "email": "trainer@example.com",
+  "plan": "pro", "status": "trialing", "trialEndsAt": "2027-02-04T10:00:00Z", "extraClients": 0 }
+```
+
+```json
+{ "ok": true, "applied": true, "userId": "u_abc",
+  "entitlement": { "plan": "pro", "status": "trialing", "trialEndsAt": "2027-02-04T10:00:00.000Z",
+                   "periodEndsAt": null, "clientLimit": 20 } }
+```
+
+| Status | `code` or `reason` | What to do |
+| --- | --- | --- |
+| 200 | `applied: true` | done |
+| 200 | `applied: false`, `stale` | a newer state is stored: nothing |
+| 200 | `applied: false`, `trial-used` | this address already had a trial of the plan: end the trial in Stripe or charge |
+| 400 | `bad-request` | fix the event; do not retry |
+| 401 | `signature-invalid`, `timestamp-stale` | check the secret and the clock; sign again |
+| 404 | `no-user` | no such account (not signed up yet, or deleted) |
+| 409 | `idempotency-mismatch` | the `eventId` was used with another body |
+| 413 | `too-large` | |
+| 503 | `storage-unavailable` | deliver again |
+
+A repeated delivery of the same `eventId` and body returns the first answer. Sign it again with the
+current time.

@@ -23,6 +23,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { createStore } from './store.js';
 import { createOutbox, createBuckets } from './outbox.js';
+import { createFileIntegrationStore } from '../storage/integrations-file.js';
 import { deriveKey, newId } from './crypto.js';
 import { detectEvents, eventData, envelope, testData, EVENTS } from './events.js';
 import { webhookProvider } from './providers/webhook.js';
@@ -43,7 +44,7 @@ export function enabledIds(env, known) {
 
 export const OAUTH_STATE_MS = 10 * 60_000;
 
-export function createIntegrations({ dataDir, secret, env = process.env, now = Date.now, transport = null, fetchFn = globalThis.fetch, version = 'dev' }) {
+export function createIntegrations({ dataDir, secret, env = process.env, now = Date.now, transport = null, fetchFn = globalThis.fetch, version = 'dev', storage = null }) {
   const allowLan = on(env.INTEGRATIONS_ALLOW_LAN);
   const all = { webhook: webhookProvider({ allowLan, transport, version }), strava: stravaProvider({ env, fetchFn, now }) };
   const ids = enabledIds(env, Object.keys(all)).filter(id => {
@@ -60,9 +61,10 @@ export function createIntegrations({ dataDir, secret, env = process.env, now = D
   const ensure = () => {
     if (store) return;
     const key = deriveKey(secret);
-    store = createStore({ dir, key, now });
+    const adapter = storage || createFileIntegrationStore({ dir });
+    store = createStore({ adapter, key, now });
     outbox = createOutbox({
-      file: path.join(dir, 'outbox.json'), now,
+      adapter, now,
       deliver: job => {
         const p = providers[job.provider];
         const rec = store.get(job.uid, job.conn);

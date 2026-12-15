@@ -60,10 +60,14 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const url = process.env.JFIT_DATABASE_URL_UNPOOLED || process.env.DATABASE_URL_UNPOOLED;
   if (!url) { console.error('JFIT_DATABASE_URL_UNPOOLED is not set (the direct, non-pooled connection string).'); process.exit(2); }
   if (/-pooler\./.test(url)) { console.error('That is the pooled connection (-pooler). Migrations need the direct one.'); process.exit(2); }
-  try { const u = new URL(url); console.log(`target: ${u.hostname}${u.pathname}`); } catch { console.error('The connection string is not a valid URL.'); process.exit(2); }
-  const { default: pg } = await import('pg');
-  const client = new pg.Client({ connectionString: url });
-  await client.connect();
+  try { const u = new URL(url); console.log(`target: ${u.protocol === 'pglite:' ? url : u.hostname + u.pathname}`); } catch { console.error('The connection string is not a valid URL.'); process.exit(2); }
+  let client;
+  if (url.startsWith('pglite:')) client = await (await import('./pg/db.js')).openDb(url);
+  else {
+    const { default: pg } = await import('pg');
+    client = new pg.Client({ connectionString: url });
+    await client.connect();
+  }
   try {
     const r = await migrate(client, { statusOnly: process.argv.includes('--status') });
     console.log(r.applied.length ? `done: ${r.applied.length} applied` : 'nothing to apply');

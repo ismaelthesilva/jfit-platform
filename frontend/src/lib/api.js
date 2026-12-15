@@ -122,7 +122,11 @@ async function exchange(url, init) {
   try { data = await r.json() } catch { parsed = false }
   const body = parsed && data && typeof data === 'object' ? data : null
   // The body rides along on the error: a 409 from /api/data carries the server's document.
-  if (!r.ok) { const e = new Error(refusal(r.status, body)); e.status = r.status; e.data = body || {}; throw e }
+  if (!r.ok) {
+    // JFit Cloud refused for the plan: whoever shows it asks again (store/usePlan.js).
+    if (r.status === 402 && typeof window !== 'undefined') window.dispatchEvent(new Event('jfit:plan'))
+    const e = new Error(refusal(r.status, body)); e.status = r.status; e.data = body || {}; throw e
+  }
   if (!body) throw failure(t('The server answered with something other than jFit data.'), 'bad-response', r.status)
   return body
 }
@@ -429,8 +433,9 @@ export function passkeyError(e, fallback) {
   }
   return e?.message || fallback
 }
-export async function passkeyRegister(name, code) {
-  const { cid, options } = await api('/api/register/options', { method: 'POST', body: JSON.stringify({ name, code: code || '' }) })
+// `ticket` is proof of a confirmed e-mail, which JFit Cloud asks for (components/EmailAuth.jsx).
+export async function passkeyRegister(name, code, ticket) {
+  const { cid, options } = await api('/api/register/options', { method: 'POST', body: JSON.stringify({ name, code: code || '', ...(ticket ? { ticket } : {}) }) })
   const cred = await navigator.credentials.create({ publicKey: toCreationOptions(options) })
   const res = await api('/api/register/verify', { method: 'POST', body: JSON.stringify({ cid, credential: credToJSON(cred) }) })
   return res.user
@@ -448,6 +453,16 @@ export async function passkeyLogin() {
   const res = await api('/api/login/verify', { method: 'POST', body: JSON.stringify(await passkeyAssertion()) })
   return res.user
 }
+// JFit Cloud (config.cloud): a one-time code to an e-mail address, traded for a ticket, and with
+// the ticket a new passkey for a lost account.
+export const emailStart = (email, purpose, lang) => api('/api/email/start', { method: 'POST', body: JSON.stringify({ email, purpose, lang }) })
+export const emailVerify = (email, code) => api('/api/email/verify', { method: 'POST', body: JSON.stringify({ email, code }) })
+export async function emailRecover(ticket) {
+  const { cid, options } = await api('/api/email/recover/options', { method: 'POST', body: JSON.stringify({ ticket }) })
+  const credential = await createPasskey(options)
+  return (await api('/api/email/recover/verify', { method: 'POST', body: JSON.stringify({ cid, credential }) })).user
+}
+
 // A creation ceremony on options the server has already handed out: another passkey for a
 // signed-in profile, or one made with a code from another device (#95, components/Passkeys.jsx).
 // The options come in an earlier step so the prompt opens straight from the tap that asks for it.

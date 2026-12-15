@@ -75,6 +75,12 @@ const LABELS = {
   'auth.link.fail': 'Adding a device with a code failed',
   // Recovery codes (#584): made by an admin or by the server's own command, used on a new device.
   'auth.recovery.ok': 'Got back in with a recovery code',
+  'auth.recovery.fail': 'Recovery failed',
+  // JFit Cloud: the e-mail codes of sign-up and recovery (api/email/).
+  'billing.entitlement': 'Plan updated by billing',
+  'auth.code.sent': 'Sent an e-mail code',
+  'auth.code.ok': 'Confirmed an e-mail',
+  'auth.code.fail': 'Wrong or expired e-mail code',
   'admin.recovery.create': 'Made a recovery code',
   'server.recovery.create': 'A recovery code was made on the server',
   // The owner's proof (current password or a passkey) for one of the changes below was refused.

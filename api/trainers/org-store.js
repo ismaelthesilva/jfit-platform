@@ -1,7 +1,7 @@
-/* Studios, roles and sharing grants: DATA_DIR/org.json (docs/TRAINERS.md).
+/* Studios, roles and sharing grants: DATA_DIR/org.json (docs/TRAINERS.md), behind storage/org-file.js.
  *
- * One small document held in memory and written through on every change (temp-then-rename, plus
- * org.json.bak like db.json). permissions.js reads this in-memory copy on every request, so a
+ * One small document held in memory and written through on every change (the adapter does it
+ * durably, with a second copy). permissions.js reads this in-memory copy on every request, so a
  * disconnect or a removed trainer counts from the very next request; nothing about a grant is
  * ever copied into a session.
  *
@@ -20,9 +20,7 @@
  * A grant is 'pending' until the trainer confirms it, then 'active', then 'ended' (by either
  * side). Pausing is never stored: a grant whose trainer left the gym, or whose gym is disabled,
  * simply fails the check in permissions.js, and comes back if the trainer is re-added. */
-import fs from 'node:fs';
 import crypto from 'node:crypto';
-import { atomicWrite } from '../durable.js';
 import { cleanScopes, leadScopes, leadModeOf, sharesNothing } from './scopes.js';
 import { consentRecord } from '../consent.js';
 
@@ -52,29 +50,19 @@ export const normalizeCode = v => {
 export const OFFER_DAYS = 30;
 const hashCode = norm => crypto.createHash('sha256').update('trainer-code:' + norm).digest('hex');
 
-export function createOrgStore({ file, now = Date.now, leadMode = 'row' } = {}) {
+// `store` is where the document lives (storage/org-file.js); without one it stays in memory (tests).
+export function createOrgStore({ store = null, now = Date.now, leadMode = 'row' } = {}) {
   let org = load();
   const LEAD = leadModeOf(leadMode);
 
   function load() {
-    if (!file) return empty();
-    const parse = t => { const v = JSON.parse(t); if (!v || typeof v !== 'object' || Array.isArray(v)) throw new Error('not an object'); return v; };
-    const fill = v => { for (const k of LISTS) if (!Array.isArray(v[k])) v[k] = []; v.v = 1; return v; };
-    let raw;
-    try { raw = fs.readFileSync(file, 'utf8'); } catch (e) { if (e.code === 'ENOENT') return empty(); throw e; }
-    try { return fill(parse(raw)); } catch (err) {
-      try { fs.copyFileSync(file, `${file}.unreadable-${now()}`); } catch { /* stays where it is */ }
-      console.error(`org.json cannot be read (${err.message}); trying org.json.bak`);
-      // Without either file nobody shares anything until it is restored, which is the safe way to fail.
-      try { return fill(parse(fs.readFileSync(file + '.bak', 'utf8'))); } catch { return empty(); }
-    }
+    const v = store?.load();
+    if (!v) return empty();
+    for (const k of LISTS) if (!Array.isArray(v[k])) v[k] = [];
+    v.v = 1;
+    return v;
   }
-  function save() {
-    if (!file) return;
-    const text = JSON.stringify(org);
-    atomicWrite(file, text, 0o600);
-    try { atomicWrite(file + '.bak', text, 0o600); } catch (e) { console.error('org.json.bak could not be written', e.message); }
-  }
+  function save() { store?.save(JSON.stringify(org)); }
   // Every change goes through here: on a throw nothing is written and the copy in memory is put back.
   function mutate(fn) {
     const before = JSON.stringify(org);

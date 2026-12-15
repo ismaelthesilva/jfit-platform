@@ -29,9 +29,11 @@ import path from 'node:path';
 import { HTTP_PROVIDERS, baseUrlFor } from './core/providers.js';
 import { on as chatgptPlanOn } from './chatgpt-plan.js';
 import { MAX_OUTPUT_TOKENS } from './core/adapters/http.js';
+import { coachStoreFor } from '../storage/backend.js';
+import { appSecret } from '../storage/app-secret.js';
 
 const DATA = process.env.DATA_DIR || '/data';
-const FILE = path.join(DATA, 'coach.json');
+const files = () => coachStoreFor(DATA);
 
 /* Where a provider runtime that manages its own credential cache is allowed to keep it.
  *
@@ -124,7 +126,7 @@ let keyCache = null;
 function key() {
   if (keyCache) return keyCache;
   // Read the secret lazily: server.js creates it at boot, and this module may be imported first.
-  const secret = fs.readFileSync(path.join(DATA, 'secret'), 'utf8').trim();
+  const secret = appSecret(DATA);
   keyCache = Buffer.from(crypto.hkdfSync('sha256', Buffer.from(secret, 'utf8'), Buffer.alloc(0), Buffer.from('opengym-coach-v1'), 32));
   return keyCache;
 }
@@ -146,15 +148,9 @@ export function decrypt(blob) {
 /* ---------- load / save ---------- */
 
 let cache = null;
-function atomicWrite(file, content, mode) {
-  const tmp = file + '.tmp';
-  fs.writeFileSync(tmp, content, mode ? { mode } : undefined);
-  fs.renameSync(tmp, file);
-}
 export function load() {
   if (cache) return cache;
-  let stored = {};
-  try { stored = JSON.parse(fs.readFileSync(FILE, 'utf8')); } catch { /* absent = feature off */ }
+  const stored = files().readConfig() || {};   // absent = feature off
   cache = { ...DEFAULTS, ...stored, caps: { ...DEFAULTS.caps, ...(stored.caps || {}) } };
 
   // Until v1.2.11 this file held ONE credential, ONE model and ONE binding — for whichever
@@ -184,7 +180,7 @@ export function load() {
 export function save(patch) {
   const next = { ...load(), ...patch };
   cache = next;
-  atomicWrite(FILE, JSON.stringify(next, null, 2), 0o600);
+  files().writeConfig(next);
   return next;
 }
 // Test seam: forget the in-memory copy so the next load() re-reads from disk.
@@ -223,17 +219,18 @@ export function saveOptions(provider, patch) {
 const uidSafe = uid => /^[A-Za-z0-9_-]{1,64}$/.test(String(uid || ''));
 export function profileAuthFile(uid) {
   if (!uidSafe(uid)) throw new Error('bad profile id');
-  return path.join(DATA, `coach-auth-${uid}.json`);
+  return files().authFile?.(uid) ?? null;
 }
+const checked = uid => { if (!uidSafe(uid)) throw new Error('bad profile id'); return uid; };
 export function loadProfileAuth(uid) {
-  try { return JSON.parse(fs.readFileSync(profileAuthFile(uid), 'utf8')); } catch { return null; }
+  return uidSafe(uid) ? files().readAuth(uid) : null;
 }
 export function saveProfileAuth(uid, auth) {
-  atomicWrite(profileAuthFile(uid), JSON.stringify(auth, null, 2), 0o600);
+  files().writeAuth(checked(uid), auth);
   return auth;
 }
 export function clearProfileAuth(uid) {
-  try { fs.unlinkSync(profileAuthFile(uid)); return true; } catch { return false; }
+  return uidSafe(uid) ? files().removeAuth(uid) : false;
 }
 
 /* ---------- which credential pays for this job ---------- */

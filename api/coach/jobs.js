@@ -23,7 +23,7 @@ import { runPipeline } from './core/pipeline.js';
 import { extractJSON } from './core/parse.js';
 import { userMessageFor } from './core/failure.js';
 import { hashPlan } from './core/plan-hash.js';
-import { createFileStateStore } from '../storage/state-file.js';
+import { stateStoreFor, coachStoreFor } from '../storage/backend.js';
 import { buildPrompt } from './core/prompt.js';
 import { waitingProposal } from './core/pending.js';
 import { handleFor } from './handle.js';
@@ -37,8 +37,8 @@ import { cohortForPayload, invalidate as invalidateCohort } from './cohort.js';
 export { hashPlan, buildPrompt };
 
 const DATA = process.env.DATA_DIR || '/data';
-const stateStore = createFileStateStore({ dir: DATA });
-const COACH_DIR = path.join(DATA, 'coach');
+const states = () => stateStoreFor(DATA);
+const files = () => coachStoreFor(DATA);
 
 // Ten minutes by default: a thinking model can take several, and the answer streams (#1035), so
 // the wait is a live connection. A local model on a small CPU box can need more still.
@@ -51,19 +51,12 @@ const HISTORY_MAX = 20;
 /* ---------- per-user store ---------- */
 
 const safe = uid => String(uid).replace(/[^a-zA-Z0-9_-]/g, '');
-const userFile = uid => path.join(COACH_DIR, safe(uid) + '.json');
 const EMPTY = { daily: null, current: null, pending: null, history: [] };
 
 export function readUser(uid) {
-  try { return { ...EMPTY, ...JSON.parse(fs.readFileSync(userFile(uid), 'utf8')) }; }
-  catch { return { ...EMPTY }; }
+  return { ...EMPTY, ...files().readJob(safe(uid)) };
 }
-function writeUser(uid, rec) {
-  fs.mkdirSync(COACH_DIR, { recursive: true, mode: 0o700 });
-  const file = userFile(uid), tmp = file + '.tmp';
-  fs.writeFileSync(tmp, JSON.stringify(rec), { mode: 0o600 });
-  fs.renameSync(tmp, file);
-}
+function writeUser(uid, rec) { files().writeJob(safe(uid), rec); }
 function patchUser(uid, patch) {
   const rec = { ...readUser(uid), ...patch };
   writeUser(uid, rec);
@@ -78,7 +71,7 @@ function patchUser(uid, patch) {
  *  and either way finishes without writing anything back (see finish). */
 export function clearUser(uid) {
   const { daily } = readUser(uid);
-  try { fs.unlinkSync(userFile(uid)); } catch { /* nothing to clear */ }
+  files().removeJob(safe(uid));
   if (daily?.date === todayISO()) writeUser(uid, { ...EMPTY, daily });
   const queued = queue.findIndex(j => j.uid === uid);
   if (queued >= 0) { queue.splice(queued, 1); inflight.delete(uid); }
@@ -91,11 +84,11 @@ export function clearUser(uid) {
  *  compare-with-others switch) goes with it, today's count too, and any job of its stops. */
 export function removeUser(uid) {
   clearUser(uid);
-  try { fs.unlinkSync(userFile(uid)); } catch { /* nothing kept */ }
+  files().removeJob(safe(uid));
 }
 
 /** Every profile with a state file — the population a cohort is drawn from. */
-export function listUserIds() { return stateStore.ids(); }
+export function listUserIds() { return states().ids(); }
 
 /* ---------- "compare with others" opt-in ----------
    Held here, in the server's own per-profile record, rather than in the synced state: the
@@ -108,7 +101,7 @@ export function setShare(uid, share) {
   return !!share;
 }
 
-export function readState(uid) { return stateStore.read(uid); }
+export function readState(uid) { return states().read(uid); }
 
 /* ---------- caps ---------- */
 
@@ -555,9 +548,7 @@ export async function testRun() {
 export function recoverOnBoot() {
   let n = 0;
   try {
-    for (const f of fs.readdirSync(COACH_DIR)) {
-      if (!f.endsWith('.json')) continue;
-      const uid = f.replace(/\.json$/, '');
+    for (const uid of files().jobIds()) {
       const rec = readUser(uid);
       if (!rec.current) continue;
       writeUser(uid, {
@@ -566,7 +557,7 @@ export function recoverOnBoot() {
       });
       n++;
     }
-  } catch { /* no coach dir yet */ }
+  } catch (e) { console.error('coach: could not clear interrupted jobs', e.message); }
   if (n) console.log(`coach: cleared ${n} job(s) interrupted by restart`);
   return n;
 }

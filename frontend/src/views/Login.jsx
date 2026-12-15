@@ -12,6 +12,7 @@ import { askAddDeviceData } from '../sheets.jsx'
 import { passwordOn, PasswordRegisterForm, openPasswordSignIn } from '../components/PasswordAuth.jsx'
 import { openDeviceLinkRedeem } from '../components/Passkeys.jsx'
 import { openLostAccess } from '../components/LostAccess.jsx'
+import { cloudOn, openEmailSignup, openEmailRecovery } from '../components/EmailAuth.jsx'
 import { oidcOn, oidcOnly, oidcLabel, startWebSignIn, oidcArrival, clearOidcArrival, oidcErrorText } from '../lib/oidc.js'
 
 function RegisterSheet({ close }) {
@@ -72,7 +73,10 @@ export default function Login() {
   const config = useStore(s => s.config)
   const canGuest = guestAllowed(config)
   const pwOn = passwordOn(config)
-  const register = () => useUI.getState().openSheet(close => <RegisterSheet close={close} />)
+  // JFit Cloud: a profile starts with a confirmed e-mail, and a lost one is recovered with it.
+  const cloud = cloudOn(config)
+  const register = () => cloud ? openEmailSignup() : useUI.getState().openSheet(close => <RegisterSheet close={close} />)
+  const lostAccess = () => cloud ? openEmailRecovery() : openLostAccess()
   // Sign in with the identity provider (OIDC): first where the server offers it, the only button
   // with OIDC_ONLY, where passkeys are left for admins one tap further down.
   const sso = oidcOn(config)
@@ -149,7 +153,7 @@ export default function Login() {
         <div style={{ height: 10 }} />
         <Button variant="ghost" className="dim" icon="qr" onClick={openDeviceLinkRedeem}>{t('Use a code from your other device')}</Button>
         {/* No device signs you in any more (#584): what to try, and where a recovery code goes. */}
-        <Button variant="ghost" className="dim" onClick={openLostAccess}>{t('Lost access?')}</Button>
+        <Button variant="ghost" className="dim" onClick={lostAccess}>{t('Lost access?')}</Button>
         {canGuest && <div style={{ height: 4 }} />}
       </> : pwOn ? <>
         {sso && <div style={{ height: 4 }} />}

@@ -8,6 +8,7 @@ import path from 'node:path';
 import { cleanScopes, leadScopes, sharesNothing, TRAINER_DEFAULTS, CATEGORY_IDS } from '../trainers/scopes.js';
 import { currentConsent, consentCurrent, consentRecord, CONSENT_KINDS } from '../consent.js';
 import { createOrgStore, makeCode, normalizeCode, OrgError } from '../trainers/org-store.js';
+import { createFileOrgStore } from '../storage/org-file.js';
 import { createShareLog } from '../share-log.js';
 import { parseRoleMap, rolesFromGroups } from '../role-claims.js';
 import { cleanOrigin, originFor } from '../origin.js';
@@ -63,7 +64,7 @@ test('codes: 50 random bits, typed any way, only the hash stored, used up and ex
   assert.equal(normalizeCode(c.toLowerCase().replace(/-/g, ' ')), c.replace(/^TR-|-/g, ''));
   assert.equal(normalizeCode('short'), null);
   let t = 1000;
-  const org = createOrgStore({ file: null, now: () => t });
+  const org = createOrgStore({ now: () => t });
   org.setFreeTrainer('tr', true);
   const { code, row } = org.createCode({ ownerId: 'tr', maxUses: 2, days: 1 });
   assert.ok(!JSON.stringify(org.get()).includes(code.slice(3, 8)), 'the code itself is never stored');
@@ -83,7 +84,7 @@ test('codes: 50 random bits, typed any way, only the hash stored, used up and ex
 test('connect: never to yourself, never twice, never sharing nothing; a failed change writes nothing', () => {
   const dir = tmp();
   const file = path.join(dir, 'org.json');
-  const org = createOrgStore({ file });
+  const org = createOrgStore({ store: createFileOrgStore({ file }) });
   const g = org.createGym({ name: 'FitBox' });
   org.setStaff(g.id, 'tr', 'trainer', true);
   const code = () => org.findCode(org.createCode({ ownerId: 'tr', gymId: g.id }).code);
@@ -100,18 +101,18 @@ test('connect: never to yourself, never twice, never sharing nothing; a failed c
   assert.equal(rec.consents.length, 2);
   assert.equal(rec.consents.find(c => c.subjectId === lead.id).scopes.plans, 'view');
   // On disk, and the .bak beside it; a fresh store reads it back.
-  const again = createOrgStore({ file });
+  const again = createOrgStore({ store: createFileOrgStore({ file }) });
   assert.equal(again.grant(grant.id).memberId, 'm');
   assert.ok(fs.existsSync(file + '.bak'));
   // A damaged org.json falls back to the .bak.
   fs.writeFileSync(file, '{ not json');
-  const fallback = createOrgStore({ file });
+  const fallback = createOrgStore({ store: createFileOrgStore({ file }) });
   assert.equal(fallback.grant(grant.id).memberId, 'm');
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
 test('answer, update, end: the lead row follows the trainer down, consents are re-recorded', () => {
-  const org = createOrgStore({ file: null });
+  const org = createOrgStore();
   const g = org.createGym({ name: 'FitBox' });
   org.setStaff(g.id, 'tr', 'trainer', true);
   const { grant, lead } = org.connect({ memberId: 'm', code: org.findCode(org.createCode({ ownerId: 'tr', gymId: g.id }).code), scopes: { metrics: 'view', workouts: 'view', plans: 'apply' } });
@@ -140,7 +141,7 @@ test('answer, update, end: the lead row follows the trainer down, consents are r
 });
 
 test('removeUser: a member leaves no trace, a trainer leaves ended grants and the members to anonymize', () => {
-  const org = createOrgStore({ file: null });
+  const org = createOrgStore();
   org.setFreeTrainer('tr', true);
   const a = org.connect({ memberId: 'a', code: org.findCode(org.createCode({ ownerId: 'tr' }).code), scopes: TRAINER_DEFAULTS });
   org.connect({ memberId: 'b', code: org.findCode(org.createCode({ ownerId: 'tr' }).code), scopes: TRAINER_DEFAULTS });
@@ -155,7 +156,7 @@ test('removeUser: a member leaves no trace, a trainer leaves ended grants and th
 });
 
 test('OIDC claims: the role map, and syncing only what claims gave', () => {
-  const org = createOrgStore({ file: null });
+  const org = createOrgStore();
   const g = org.createGym({ name: 'FitBox' });
   const rules = parseRoleMap(`access=opengym, admin=ops, trainer=pt, lead@${g.id}=fb-leads, trainer@${g.id}=fb-staff, member@${g.id}=fb, lead=bad, member=bad, wizard@x=bad, junk`);
   assert.equal(rules.length, 6);
