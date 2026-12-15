@@ -14,9 +14,7 @@
  *     status: 'ok' | 'attention', failures, lastOk, lastError: { at, msg, code } | null,
  *     log: [{ at, ev, ok, status, ms, msg }]   // the newest LOG_MAX, newest last
  *   } */
-import fs from 'node:fs';
-import path from 'node:path';
-import { atomicWrite } from '../durable.js';
+import { createFileIntegrationStore, safeUid } from '../storage/integrations-file.js';
 import { seal, open } from './crypto.js';
 
 export const LOG_MAX = 50;
@@ -71,29 +69,21 @@ export function capRecord(r, now = Date.now()) {
   };
 }
 
-const safeUid = uid => String(uid || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64);
-
-export function createStore({ dir, key, now = Date.now }) {
-  fs.mkdirSync(dir, { recursive: true });
-  const fileOf = uid => path.join(dir, 'u-' + safeUid(uid) + '.json');
-  const cache = new Map();   // uid -> [records]; a profile without a file is []
+// `adapter` is where the rows live (storage/integrations-file.js); `dir` is the shortcut for the
+// file one.
+export function createStore({ dir, adapter = createFileIntegrationStore({ dir }), key, now = Date.now }) {
+  adapter.init();
+  const cache = new Map();   // uid -> [records]; a profile without a row is []
 
   function load(uid) {
     if (cache.has(uid)) return cache.get(uid);
-    let list = [];
-    try {
-      const doc = JSON.parse(fs.readFileSync(fileOf(uid), 'utf8'));
-      if (Array.isArray(doc?.connections)) list = doc.connections.filter(plainObject).slice(0, MAX_CONNECTIONS).map(r => capRecord(r, now()));
-    } catch (e) {
-      if (e.code !== 'ENOENT') console.error('integrations: cannot read the connections of', safeUid(uid), e.message);
-    }
+    const list = adapter.read(uid).filter(plainObject).slice(0, MAX_CONNECTIONS).map(r => capRecord(r, now()));
     cache.set(uid, list);
     return list;
   }
   function save(uid, list) {
     cache.set(uid, list);
-    if (!list.length) { try { fs.unlinkSync(fileOf(uid)); } catch { /* never written */ } return; }
-    atomicWrite(fileOf(uid), JSON.stringify({ v: 1, connections: list }), 0o600);
+    adapter.write(uid, list);
   }
   const aad = (uid, id, name) => `${safeUid(uid)}:${id}:${name}`;
 
@@ -125,7 +115,7 @@ export function createStore({ dir, key, now = Date.now }) {
       save(uid, list.filter(x => x.id !== id));
       return true;
     },
-    removeUser(uid) { cache.delete(uid); try { fs.unlinkSync(fileOf(uid)); } catch { /* none */ } },
+    removeUser(uid) { cache.delete(uid); adapter.remove(uid); },
     /** One more line in the connection's log, the oldest dropping out past LOG_MAX. */
     log(uid, id, entry) {
       return api.update(uid, id, r => { r.log = [...r.log, logEntry(entry, now())].slice(-LOG_MAX); });

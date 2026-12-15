@@ -322,4 +322,11 @@ Open:
 - Done (phase 1, step 3): `org.json` goes through `storage/org-file.js` (`load`, `save`). The org
   store keeps its in-memory object and its single `mutate()` path; the adapter keeps the `.bak`
   fallback. Same behaviour, same files.
-- Next: `db.json` (accounts) and the other server files, then the Postgres adapter.
+- Done (phase 1, step 4): `db.json` goes through `storage/accounts.js` (the in-memory `db` object,
+  `save()`, `onSave()`) over `storage/accounts-file.js` (same recovery: cut-short file, `.bak`,
+  refuse to start). The audit log goes through `storage/audit-file.js`, integrations through
+  `storage/integrations-file.js`, the coach's three kinds of file through `storage/coach-file.js`;
+  `storage/backend.js` picks the adapters for the modules below `server.js`. `secret` and
+  `vapid.json` stay as they are (section 8).
+- Not moved: the shared library (`shared/`) and uploads, which are files for object storage.
+- Next: the Postgres adapter.

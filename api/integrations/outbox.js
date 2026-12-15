@@ -19,8 +19,8 @@
  *
  * Bounded: MAX_JOBS in all, MAX_PER_USER per profile, FAILED_MAX failures kept. `now` and `random`
  * are injectable so the tests can walk the clock. */
-import fs from 'node:fs';
-import { atomicWrite } from '../durable.js';
+import path from 'node:path';
+import { createFileIntegrationStore } from '../storage/integrations-file.js';
 
 export const MAX_ATTEMPTS = 8;
 export const BASE_MS = 30_000;
@@ -63,18 +63,14 @@ export function createBuckets({ now = Date.now, maxKeys = 5000 } = {}) {
 
 const okKey = k => typeof k === 'string' && k.length > 0 && k.length <= 200;
 
-export function createOutbox({ file, deliver, rateOf = () => [], onSettled = () => {}, now = Date.now, random = Math.random, concurrency = 2 }) {
+export function createOutbox({ file, adapter = createFileIntegrationStore({ dir: path.dirname(file), outboxFile: file }), deliver, rateOf = () => [], onSettled = () => {}, now = Date.now, random = Math.random, concurrency = 2 }) {
   let st = { jobs: [], done: {}, failed: [] };
-  try {
-    const d = JSON.parse(fs.readFileSync(file, 'utf8'));
-    if (d && typeof d === 'object') {
-      st.jobs = Array.isArray(d.jobs) ? d.jobs.filter(j => j && okKey(j.key)).slice(0, MAX_JOBS) : [];
-      st.done = d.done && typeof d.done === 'object' && !Array.isArray(d.done) ? d.done : {};
-      st.failed = Array.isArray(d.failed) ? d.failed.filter(j => j && okKey(j.key)).slice(-FAILED_MAX) : [];
-    }
-  } catch (e) { if (e.code !== 'ENOENT') console.error('integrations: outbox unreadable, starting empty', e.message); }
-  // A job that was being sent when the process stopped is due again: at-least-once, and the
-  // receiver gets the same delivery id to tell (docs/INTEGRATIONS.md).
+  const d = adapter.readOutbox();
+  if (d && typeof d === 'object') {
+    st.jobs = Array.isArray(d.jobs) ? d.jobs.filter(j => j && okKey(j.key)).slice(0, MAX_JOBS) : [];
+    st.done = d.done && typeof d.done === 'object' && !Array.isArray(d.done) ? d.done : {};
+    st.failed = Array.isArray(d.failed) ? d.failed.filter(j => j && okKey(j.key)).slice(-FAILED_MAX) : [];
+  }
   for (const j of st.jobs) delete j.running;
 
   const buckets = createBuckets({ now });
@@ -88,7 +84,7 @@ export function createOutbox({ file, deliver, rateOf = () => [], onSettled = () 
   }
   function persist() {
     prune();
-    try { atomicWrite(file, JSON.stringify(st), 0o600); }
+    try { adapter.writeOutbox(st); }
     catch (e) { console.error('integrations: could not save the outbox', e.message); }
   }
   const soon = () => {
