@@ -162,6 +162,8 @@ tags:
     description: >-
       Optional name-and-password sign-in (`PASSWORD_LOGIN=1`). Every route here is a 404
       while the flag is off.
+  - name: billing
+    description: 'JFit Cloud only: plans, trials and the entitlement updates from billing.'
   - name: passkeys
     description: >-
       More than one passkey on a profile: list, add, rename, remove, plus one-time device
@@ -5991,6 +5993,105 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
+
+  /api/billing:
+    get:
+      tags: [billing]
+      operationId: getBilling
+      summary: 'JFit Cloud: what the signed-in account may do, and its plan'
+      description: |
+        Only with `CLOUD_MODE` (404 otherwise). An account that may not write is view-only: it
+        reads and exports everything, and every route that changes training answers 402
+        `view-only`. Nothing is deleted.
+      responses:
+        '200':
+          description: The account's access.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  canWrite: { type: boolean }
+                  reason: { type: string, enum: [admin, trialing, active, past_due, canceled, covered, view-only] }
+                  plan: { type: [string, 'null'], enum: [free, plus, pro, null] }
+                  status: { type: [string, 'null'] }
+                  trialEndsAt: { type: [string, 'null'], format: date-time }
+                  periodEndsAt: { type: [string, 'null'], format: date-time }
+                  clients:
+                    type: object
+                    description: Pro only.
+                    properties:
+                      active: { type: integer }
+                      limit: { type: integer }
+                  billingUrl: { type: [string, 'null'], description: '`JFIT_BILLING_URL`, where a plan is bought.' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /api/billing/entitlements:
+    post:
+      tags: [billing]
+      operationId: setEntitlement
+      summary: 'JFit Cloud: billing sets an account''s plan (signed)'
+      description: |
+        Only with `CLOUD_MODE` and `BILLING_WEBHOOK_SECRET` (404 otherwise). Called by the billing
+        service, never by the app. `X-JFit-Signature` is `v1=` and the hex HMAC-SHA256, under the
+        shared secret, of `X-JFit-Timestamp`, a dot and the raw body. The timestamp may be at most
+        300 seconds off. `Idempotency-Key` equals the body's `eventId`; a repeated delivery gets
+        the first answer again. The full contract is in docs/CLOUD_STORAGE.md.
+      security: []
+      parameters:
+        - { name: X-JFit-Timestamp, in: header, required: true, schema: { type: integer }, description: Unix seconds. }
+        - { name: X-JFit-Signature, in: header, required: true, schema: { type: string }, description: '`v1=<hex>`' }
+        - { name: Idempotency-Key, in: header, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [eventId, occurredAt, plan, status]
+              properties:
+                eventId: { type: string, maxLength: 255 }
+                occurredAt: { type: string, format: date-time }
+                userId: { type: string, description: This or `email`. }
+                email: { type: string, description: A confirmed address of the account. }
+                plan: { type: string, enum: [free, plus, pro] }
+                status: { type: string, enum: [trialing, active, past_due, canceled, expired] }
+                trialEndsAt: { type: string, format: date-time, description: Required for `trialing`. }
+                periodEndsAt: { type: string, format: date-time }
+                extraClients: { type: integer, minimum: 0, description: Pro clients bought on top of the 20 included. }
+                stripeCustomerId: { type: string }
+                stripeSubscriptionId: { type: string }
+      responses:
+        '200':
+          description: 'Recorded. `applied` is false with `reason` `stale` (older than what is stored) or `trial-used`.'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok: { type: boolean }
+                  applied: { type: boolean }
+                  reason: { type: string, enum: [stale, trial-used] }
+                  userId: { type: string }
+                  entitlement: { type: [object, 'null'] }
+        '400':
+          description: '`bad-request`: not an event, or `Idempotency-Key` differs from `eventId`.'
+          content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+        '401':
+          description: '`signature-invalid` or `timestamp-stale`.'
+          content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+        '404':
+          description: '`no-user`.'
+          content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+        '409':
+          description: '`idempotency-mismatch`: the event id was used with another body.'
+          content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+        '413':
+          description: '`too-large`.'
+          content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+        '503':
+          description: '`storage-unavailable`: not stored, deliver again.'
+          content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
 
   /api/email/start:
     post:

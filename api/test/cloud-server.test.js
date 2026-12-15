@@ -8,6 +8,7 @@ import { spawn } from 'node:child_process';
 import { cloudWorld, API } from './cloud-server.mjs';
 import { openPostgresBackend } from '../storage/pg/backend.js';
 import { openDb } from '../storage/pg/db.js';
+import { createBillingStore } from '../billing/store.js';
 import { createOrgStore } from '../trainers/org-store.js';
 import { currentConsent } from '../consent.js';
 import { silent } from './pg-helpers.mjs';
@@ -60,6 +61,8 @@ test('a trainer connects to a member, and it is stored', async t => {
   await inDb(w, async db => {
     const b = await openPostgresBackend({ db, log: silent });
     createOrgStore({ store: b.org }).setFreeTrainer(coach.user.id, true);
+    // Training others takes Pro (test/cloud-billing.test.js).
+    (await createBillingStore({ db: b.db, queue: b.queue })).save(coach.user.id, { plan: 'pro', status: 'active' });
     await b.queue.idle();
   });
   await w.start({ TRAINERS: '1' });

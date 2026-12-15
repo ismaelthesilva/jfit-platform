@@ -30,7 +30,7 @@ const DAY = 86400000;
 const isISO = d => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(Date.parse(d + 'T00:00:00Z'));
 const UNDO_DAYS = 30;
 
-export function dashboardRoutes({ json, readBody, userById, audit, org, perms, log, budgets, notify, nutrition, state, origin, helpers, media = null }) {
+export function dashboardRoutes({ json, readBody, userById, audit, org, perms, log, budgets, notify, nutrition, state, origin, helpers, media = null, plan = null }) {
   const { guard, nameOf, person, gymCard, pausedWhy, consentBody, text, idOf } = helpers;
   const nowMs = () => Date.now();
 
@@ -403,6 +403,8 @@ export function dashboardRoutes({ json, readBody, userById, audit, org, perms, l
           log.append(user.id, { ev: 'suggest.decline', actor: { kind: 'self', id: user.id, name: user.name }, peer: item.from });
           return json(res, 200, { ok: true, status: 'declined' });
         }
+        const no = plan?.refuseWrite(user);
+        if (no) return json(res, no.status, no.body);
         try {
           const { undo } = applyFor(user, item.ops, item.from, { accepted: true, grantId: item.grantId });
           done('accepted');
@@ -422,6 +424,10 @@ export function dashboardRoutes({ json, readBody, userById, audit, org, perms, l
           done('lapsed');
           return json(res, 409, { error: 'they cannot train people privately on this server', code: 'not-free' });
         }
+        const trainer = g && userById(g.granteeId);
+        const no = trainer ? plan?.refuseClient(trainer, user.id) : null;
+        // The member is told about their trainer, not sold a plan that is not theirs.
+        if (no) return json(res, 409, { error: 'they cannot take on another client right now', code: 'trainer-full' });
         if (!consentBody(res, body.consent)) return;
         const p = org.stayPrivate({ memberId: user.id, grantId: item.grantId, lang: body.lang });
         done('accepted');

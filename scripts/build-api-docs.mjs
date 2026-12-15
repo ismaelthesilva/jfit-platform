@@ -135,6 +135,7 @@ const TAGS = {
   oidc: { title: 'OIDC', side: 'Sign in with your identity provider' },
   watch: { title: 'Watch relay', side: 'Zepp OS watches' },
   password: { title: 'Password', side: 'Optional name &amp; password (PASSWORD_LOGIN)' },
+  billing: { title: 'Billing', side: 'JFit Cloud plans &amp; trials' },
   passkeys: { title: 'Passkeys', side: 'More passkeys &amp; device links' },
   data: { title: 'Data', side: 'State sync' },
   push: { title: 'Push', side: 'Notifications &amp; rest timer' },

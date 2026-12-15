@@ -51,6 +51,10 @@ import { cloudConfig, applyCloudDefaults } from './cloud.js';
 import { createCodes, createTickets } from './email/codes.js';
 import { mailerFrom } from './email/mailer.js';
 import { emailRoutes } from './email/routes.js';
+import { createBillingStore } from './billing/store.js';
+import { createAccess, VIEW_ONLY, PRO_REQUIRED } from './billing/access.js';
+import { NEEDS_PLAN, NEEDS_PRO } from './billing/gate.js';
+import { billingRoutes } from './billing/routes.js';
 import { ipv6Groups, guardedLookup, pushEndpointError, MAX_PUSH_ENDPOINT, outboundLookup } from './net-guard.js';
 import { createIntegrations } from './integrations/index.js';
 import { integrationRoutes } from './integrations/routes.js';
@@ -860,7 +864,7 @@ const clearCookie = COOKIE === LEGACY_COOKIE
 // Authorization header is the only credential the route reads, and no browser attaches one.
 // The connector's OAuth registration and token exchange (oauth.js) are called by the assistant's
 // own server: the code and verifier in the body are the credential, and no cookie is read.
-const CSRF_EXEMPT = new Set(['POST /api/oauth/register', 'POST /api/oauth/token', 'POST /api/oauth/revoke', 'POST /api/pair/redeem', 'POST /api/watch/redeem', 'POST /api/watch/box', 'POST /api/oidc/app/redeem', 'PUT /api/token/data']);
+const CSRF_EXEMPT = new Set(['POST /api/oauth/register', 'POST /api/oauth/token', 'POST /api/oauth/revoke', 'POST /api/pair/redeem', 'POST /api/watch/redeem', 'POST /api/watch/box', 'POST /api/oidc/app/redeem', 'PUT /api/token/data', 'POST /api/billing/entitlements']);
 // The routes that answer to the credential in the body and never to a Bearer. No Bearer is the
 // credential that acts there, so none buys the shortcut below: any valid token would do, the
 // attacker's own included.
@@ -1585,6 +1589,7 @@ function removeAccount(u) {
   dropWatchCodes(watchCodes, u.id);
   revokeTokens(db, u.id);
   presence.delete(u.id);
+  billing?.store.remove(u.id);
   // The training history and any Coach credential of theirs, both outside db.json.
   try { stateStore.remove(u.id); } catch { /* already gone */ }
   try { watchStore.remove(u.id); } catch { /* already gone */ }
@@ -2364,11 +2369,18 @@ const trainerRolesOf = uid => {
   const r = org.rolesOf(uid);
   return { trainer: r.freeTrainer || r.staff.some(x => x.role === 'trainer' && org.activeGym(x.gymId)), lead: r.staff.some(x => x.role === 'lead' && org.activeGym(x.gymId)) };
 };
+// JFit Cloud's plans (billing/) as the trainer routes ask them. `billing` is assigned further down,
+// so it is read at the time of a request; on a self-hosted server nothing is ever refused.
+const planHooks = {
+  refuseClient: (trainer, memberId) => billing?.access.refuseClient(trainer, memberId) || null,
+  refuseWrite: user => (billing && !billing.access.of(user).canWrite ? VIEW_ONLY : null)
+};
 const trainerApi = trainerRoutes({
   json, readBody, readSession, requireAdmin, isAdmin, audit, origin: ORIGIN,
   userById: id => db.users.find(u => u.id === id) || null,
   addressOf: req => limitAddress(req),
-  org, perms, log: shareLog, budgets, codeGuard, on: () => TRAINERS, notify: trainerNotify, nutrition: NUTRITION
+  org, perms, log: shareLog, budgets, codeGuard, on: () => TRAINERS, notify: trainerNotify, nutrition: NUTRITION,
+  plan: planHooks
 });
 // OIDC (#130): its own burst budget per address, and wrong states, tokens or codes count
 // toward the same address pause the other sign-in routes use.
@@ -2396,6 +2408,39 @@ const oidcOnlyRefused = (res, user) => {
 const OIDC_ONLY_SIGNUPS = new Set(['POST /api/register/options', 'POST /api/register/verify', 'POST /api/register/password']);
 // Offers to stay with a trainer privately run out after 30 days even if nobody opens the app.
 if (TRAINERS) { const offerSweep = setInterval(() => { try { org.expireOffers(); } catch (e) { console.error('org offers', e.message); } }, 3600000); offerSweep.unref?.(); }
+
+/* ---------- JFit Cloud: plans and trials (billing/) ---------- */
+let billing = null;
+if (CLOUD.on) {
+  const store = await createBillingStore({ db: pgStore.db, queue: pgStore.queue });
+  const { emailHash } = createCodes({ db: pgStore.db, secret: SECRET });
+  const userById = id => db.users.find(u => u.id === id) || null;
+  const access = createAccess({ store, org, userById, emailHash, isExempt: u => isAdmin(u) });
+  const secret = String(process.env.BILLING_WEBHOOK_SECRET || '').trim();
+  if (secret && secret.length < 32) console.warn('BILLING_WEBHOOK_SECRET is shorter than 32 characters: the billing endpoint is off');
+  if (!secret) console.warn('BILLING_WEBHOOK_SECRET is not set: the billing endpoint is off');
+  billing = {
+    store, access,
+    routes: billingRoutes({
+      json, readSession, audit, store, access, org, emailHash, userById,
+      secret: secret.length >= 32 ? secret : null,
+      userByEmail: v => { const email = normalizeEmail(v); return db.users.find(u => u.email === email && u.emailVerifiedAt) || null; },
+      // Paying for Pro is what makes a trainer on JFit Cloud.
+      onPro: user => { if (TRAINERS && !org.rolesOf(user.id).freeTrainer) org.setFreeTrainer(user.id, true, 'billing'); },
+      billingUrl: String(process.env.JFIT_BILLING_URL || '').trim()
+    })
+  };
+}
+// Sends the refusal `no` ({ status, body }) if there is one.
+const refused = (res, no) => { if (no) json(res, no.status, no.body); return !!no; };
+// A view-only account changes nothing but what billing/gate.js leaves open.
+function planRefuses(req, res, key) {
+  if (!billing || !(NEEDS_PLAN.has(key) || NEEDS_PRO.has(key))) return false;
+  const user = readSession(req);
+  if (!user) return false;   // the handler answers 401, or reads its own token
+  if (NEEDS_PRO.has(key)) return refused(res, billing.access.isPro(user) ? null : PRO_REQUIRED);
+  return refused(res, billing.access.of(user).canWrite ? null : VIEW_ONLY);
+}
 
 /* ---------- the MCP connector's OAuth (oauth.js) ---------- */
 const APP_BASE = String(process.env.BASE_PATH || '').replace(/\/+$/, '');
@@ -2558,6 +2603,7 @@ function recoverByEmail(req, res, user, cred) {
   }
   added.row.lastUsed = added.row.created;
   user.emailVerifiedAt ||= new Date().toISOString();
+  billing?.access.ensureRow(user);
   user.sv = sessionVersion(user) + 1;
   for (const [k, v] of pairings) if (v.uid === user.id) pairings.delete(k);
   dropDeviceLinks(db, user.id);
@@ -2747,6 +2793,8 @@ const routes = {
       created: user.created, lastUsed: user.created
     });
     saveDb();
+    // JFit Cloud: the 30 day trial starts with the account.
+    billing?.access.ensureRow(user);
     audit(req, 'auth.register.ok', { user, msg: invite ? invite.code : null });
     json(res, 200, { user: publicUser(user) }, { 'Set-Cookie': sessionCookie(user) });
   },
@@ -3141,6 +3189,7 @@ const routes = {
     // and the write is stamped like any other writer's that does not stamp (sync-stamps.js).
     'PUT /api/token/data': async (req, res) => {
       const t = tokenAuth(req, res); if (!t) return;
+      if (billing && refused(res, billing.access.of(t.user).canWrite ? null : VIEW_ONLY)) return;
       const body = await readBody(req);
       if (!body.state || typeof body.state !== 'object' || Array.isArray(body.state)) return json(res, 400, { error: 'state required' });
       if (!Number.isInteger(body.baseRev)) return json(res, 400, { error: 'baseRev required: write over the revision you read', code: 'base-rev' });
@@ -3181,6 +3230,7 @@ const routes = {
   // Always there: more passkeys and device links need nothing an instance has to switch on.
   ...passkeyRoutes,
   ...cloudRoutes,
+  ...(billing ? billing.routes : {}),
   ...(oidcApi ? oidcApi.routes : {}),
 
   // `rev` is the server's own count of writes to this profile (also stored inside the document as
@@ -3675,7 +3725,7 @@ const routes = {
   ...trainerApi.routes,
   ...dashboardRoutes({
     json, readBody, audit, origin: ORIGIN, userById: id => db.users.find(u => u.id === id) || null,
-    org, perms, log: shareLog, budgets, notify: trainerNotify, nutrition: NUTRITION, helpers: trainerApi.helpers,
+    org, perms, log: shareLog, budgets, notify: trainerNotify, nutrition: NUTRITION, helpers: trainerApi.helpers, plan: planHooks,
     state: { read: uid => readStateCached(uid), write: writeStateAs },
     media: MEDIA_ON ? { file: (uid, hash) => MEDIA.file(uid, hash), send: sendMediaFile } : null
   }),
@@ -3706,7 +3756,11 @@ coachJobs.setProposalHook((uid, pending) => {
   });
 });
 integrations.start();
-startCadence({ users: () => db.users.filter(u => !u.disabled), userNow, skip: uid => !stateSummary(uid)?.consent });
+startCadence({
+  users: () => db.users.filter(u => !u.disabled), userNow,
+  // Nor a paid run for a view-only account (JFit Cloud).
+  skip: uid => !stateSummary(uid)?.consent || !!planHooks.refuseWrite(db.users.find(u => u.id === uid))
+});
 startWarmup();
 
 // node's requestTimeout is one number for every route, and it is half an hour (below) for the
@@ -3812,6 +3866,7 @@ const handleRequest = async (req, res) => {
     const wait = AUTH_BURST.take(addr) || (kind ? ADDR_FAILS.retryAfter(kind + '|' + addr) : 0);
     if (wait) return tooMany(res, wait);
   }
+  if (planRefuses(req, res, key)) return;
   try { await handler(req, res); }
   catch (e) {
     if (e?.clientGone) { console.warn(key, 'client went away mid-body:', e.message); return; }

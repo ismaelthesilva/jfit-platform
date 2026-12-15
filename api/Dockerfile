@@ -62,6 +62,7 @@ COPY trainers ./trainers
 COPY sources ./sources
 COPY storage ./storage
 COPY email ./email
+COPY billing ./billing
 ENV NODE_ENV=production
 ENV PORT=3000
 EXPOSE 3000

@@ -243,6 +243,9 @@ main.api-main .lead { color: var(--fg-2); max-width: 58ch; margin: 14px 0 0; fon
     <a class="side-link" href="#password"><b>Password</b></a>
   </div>
   <div class="side-group">
+    <a class="side-link" href="#billing"><b>Billing</b></a>
+  </div>
+  <div class="side-group">
     <a class="side-link" href="#passkeys"><b>Passkeys</b></a>
   </div>
   <div class="side-group">
@@ -299,6 +302,7 @@ main.api-main .lead { color: var(--fg-2); max-width: 58ch; margin: 14px 0 0; fon
   <div class="ref-toc-group"><a class="ref-toc-a" href="#oidc">OIDC</a></div>
   <div class="ref-toc-group"><a class="ref-toc-a" href="#watch">Watch relay</a></div>
   <div class="ref-toc-group"><a class="ref-toc-a" href="#password">Password</a></div>
+  <div class="ref-toc-group"><a class="ref-toc-a" href="#billing">Billing</a></div>
   <div class="ref-toc-group"><a class="ref-toc-a" href="#passkeys">Passkeys</a></div>
   <div class="ref-toc-group"><a class="ref-toc-a" href="#data">Data</a></div>
   <div class="ref-toc-group"><a class="ref-toc-a" href="#push">Push</a></div>
@@ -328,7 +332,7 @@ main.api-main .lead { color: var(--fg-2); max-width: 58ch; margin: 14px 0 0; fon
   <p class="api-facts">
     <span>OpenAPI 3.1.0</span>
     <span>openGym v1.4.5</span>
-    <span>181 endpoints</span>
+    <span>183 endpoints</span>
     <span>AGPL-3.0-or-later</span>
   </p>
 
@@ -1910,6 +1914,157 @@ main.api-main .lead { color: var(--fg-2); max-width: 58ch; margin: 14px 0 0; fon
   <div class="prow rrow">
     <span class="r-code s5">503</span>
     <span class="p-desc">Every password check slot and the short queue behind them are taken.<span class="r-sig"><code>{&quot;error&quot;:&quot;the server is busy, try again in a moment&quot;}</code></span></span>
+  </div>
+    </div>
+  </div>
+</details>
+  </div>
+</section>
+
+<section class="api-sec" id="billing">
+  <h2>Billing</h2>
+  <p class="sub">JFit Cloud only: plans, trials and the entitlement updates from billing.</p>
+  <div class="eps">
+
+<details class="ep" id="op-getBilling">
+  <summary>
+    <span class="m get">GET</span>
+    <span class="ep-path"><code>/api/billing</code></span>
+    <span class="ep-chev" aria-hidden="true"></span>
+    <span class="ep-sum">JFit Cloud: what the signed-in account may do, and its plan</span>
+  </summary>
+  <div class="ep-body">
+<p>Only with <code>CLOUD_MODE</code> (404 otherwise). An account that may not write is view-only: it reads and exports everything, and every route that changes training answers 402 <code>view-only</code>. Nothing is deleted.</p>
+    <p class="ep-auth"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2.5"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><span>Requires a session: the cookie set at sign-in, or <code>Authorization: Bearer &lt;token&gt;</code> from mobile-app pairing.</span></p>
+
+
+    <p class="ep-h">Responses</p>
+    <div class="ptab">
+  <div class="prow rrow">
+    <span class="r-code s2">200</span>
+    <span class="p-desc">The account's access.<span class="r-sig">{ canWrite: boolean, reason: &quot;admin&quot; | &quot;trialing&quot; | &quot;active&quot; | &quot;past_due&quot; | &quot;canceled&quot; | &quot;covered&quot; | &quot;view-only&quot;, plan: &quot;free&quot; | &quot;plus&quot; | &quot;pro&quot; | null, status: string | null, trialEndsAt: string | null <span class="p-hint">(date-time)</span>, periodEndsAt: string | null <span class="p-hint">(date-time)</span>, clients: object, billingUrl: string | null }</span></span>
+  </div>
+  <div class="prow rrow">
+    <span class="r-code s4">401</span>
+    <span class="p-desc">No session, expired/revoked session, or a disabled account.<span class="r-sig"><code>{&quot;error&quot;:&quot;not signed in&quot;}</code></span></span>
+  </div>
+    </div>
+  </div>
+</details>
+
+<details class="ep" id="op-setEntitlement">
+  <summary>
+    <span class="m post">POST</span>
+    <span class="ep-path"><code>/api/billing/entitlements</code><span class="ep-chip public">public</span></span>
+    <span class="ep-chev" aria-hidden="true"></span>
+    <span class="ep-sum">JFit Cloud: billing sets an account's plan (signed)</span>
+  </summary>
+  <div class="ep-body">
+<p>Only with <code>CLOUD_MODE</code> and <code>BILLING_WEBHOOK_SECRET</code> (404 otherwise). Called by the billing service, never by the app. <code>X-JFit-Signature</code> is <code>v1=</code> and the hex HMAC-SHA256, under the shared secret, of <code>X-JFit-Timestamp</code>, a dot and the raw body. The timestamp may be at most 300 seconds off. <code>Idempotency-Key</code> equals the body's <code>eventId</code>; a repeated delivery gets the first answer again. The full contract is in docs/CLOUD_STORAGE.md.</p>
+    <p class="ep-auth"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2.5"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><span>Public: no authentication required.</span></p>
+<p class="ep-h">Query parameters</p><div class="ptab">
+  <div class="prow">
+    <span class="p-name">X-JFit-Timestamp <span class="p-hint">(header)</span><em class="p-req" title="required">required</em></span>
+    <span class="p-type">integer</span>
+    <span class="p-desc">Unix seconds.</span>
+  </div>
+  <div class="prow">
+    <span class="p-name">X-JFit-Signature <span class="p-hint">(header)</span><em class="p-req" title="required">required</em></span>
+    <span class="p-type">string</span>
+    <span class="p-desc"><code>v1=&lt;hex&gt;</code></span>
+  </div>
+  <div class="prow">
+    <span class="p-name">Idempotency-Key <span class="p-hint">(header)</span><em class="p-req" title="required">required</em></span>
+    <span class="p-type">string</span>
+    <span class="p-desc"></span>
+  </div>
+</div>
+<p class="ep-h">Request body <span class="p-hint">(JSON)</span></p><div class="ptab">
+  <div class="prow">
+    <span class="p-name">eventId<em class="p-req" title="required">required</em></span>
+    <span class="p-type">string <span class="p-hint">(&le; 255 chars)</span></span>
+    <span class="p-desc"></span>
+  </div>
+  <div class="prow">
+    <span class="p-name">occurredAt<em class="p-req" title="required">required</em></span>
+    <span class="p-type">string <span class="p-hint">(date-time)</span></span>
+    <span class="p-desc"></span>
+  </div>
+  <div class="prow">
+    <span class="p-name">userId</span>
+    <span class="p-type">string</span>
+    <span class="p-desc">This or <code>email</code>.</span>
+  </div>
+  <div class="prow">
+    <span class="p-name">email</span>
+    <span class="p-type">string</span>
+    <span class="p-desc">A confirmed address of the account.</span>
+  </div>
+  <div class="prow">
+    <span class="p-name">plan<em class="p-req" title="required">required</em></span>
+    <span class="p-type">&quot;free&quot; | &quot;plus&quot; | &quot;pro&quot;</span>
+    <span class="p-desc"></span>
+  </div>
+  <div class="prow">
+    <span class="p-name">status<em class="p-req" title="required">required</em></span>
+    <span class="p-type">&quot;trialing&quot; | &quot;active&quot; | &quot;past_due&quot; | &quot;canceled&quot; | &quot;expired&quot;</span>
+    <span class="p-desc"></span>
+  </div>
+  <div class="prow">
+    <span class="p-name">trialEndsAt</span>
+    <span class="p-type">string <span class="p-hint">(date-time)</span></span>
+    <span class="p-desc">Required for <code>trialing</code>.</span>
+  </div>
+  <div class="prow">
+    <span class="p-name">periodEndsAt</span>
+    <span class="p-type">string <span class="p-hint">(date-time)</span></span>
+    <span class="p-desc"></span>
+  </div>
+  <div class="prow">
+    <span class="p-name">extraClients</span>
+    <span class="p-type">integer <span class="p-hint">(0&ndash;)</span></span>
+    <span class="p-desc">Pro clients bought on top of the 20 included.</span>
+  </div>
+  <div class="prow">
+    <span class="p-name">stripeCustomerId</span>
+    <span class="p-type">string</span>
+    <span class="p-desc"></span>
+  </div>
+  <div class="prow">
+    <span class="p-name">stripeSubscriptionId</span>
+    <span class="p-type">string</span>
+    <span class="p-desc"></span>
+  </div>
+</div>
+    <p class="ep-h">Responses</p>
+    <div class="ptab">
+  <div class="prow rrow">
+    <span class="r-code s2">200</span>
+    <span class="p-desc">Recorded. <code>applied</code> is false with <code>reason</code> <code>stale</code> (older than what is stored) or <code>trial-used</code>.<span class="r-sig">{ ok: boolean, applied: boolean, reason: &quot;stale&quot; | &quot;trial-used&quot;, userId: string, entitlement: object | null }</span></span>
+  </div>
+  <div class="prow rrow">
+    <span class="r-code s4">400</span>
+    <span class="p-desc"><code>bad-request</code>: not an event, or <code>Idempotency-Key</code> differs from <code>eventId</code>.</span>
+  </div>
+  <div class="prow rrow">
+    <span class="r-code s4">401</span>
+    <span class="p-desc"><code>signature-invalid</code> or <code>timestamp-stale</code>.</span>
+  </div>
+  <div class="prow rrow">
+    <span class="r-code s4">404</span>
+    <span class="p-desc"><code>no-user</code>.</span>
+  </div>
+  <div class="prow rrow">
+    <span class="r-code s4">409</span>
+    <span class="p-desc"><code>idempotency-mismatch</code>: the event id was used with another body.</span>
+  </div>
+  <div class="prow rrow">
+    <span class="r-code s4">413</span>
+    <span class="p-desc"><code>too-large</code>.</span>
+  </div>
+  <div class="prow rrow">
+    <span class="r-code s5">503</span>
+    <span class="p-desc"><code>storage-unavailable</code>: not stored, deliver again.</span>
   </div>
     </div>
   </div>
