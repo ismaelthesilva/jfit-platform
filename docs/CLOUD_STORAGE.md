@@ -1,6 +1,6 @@
 # JFit Cloud: storage and sign-in design
 
-Status: **being built, see "Progress" at the end.**
+Status: **built: storage, e-mail sign-up and plans; see "Progress" and [the handoff](CLOUD_STORAGE_HANDOFF.md).**
 Scope: the hosted JFit (Plus and Pro plans) on Postgres (Neon). The self-hosted, free version keeps
 working exactly as it does today (JSON files in `DATA_DIR`).
 
@@ -12,7 +12,8 @@ working exactly as it does today (JSON files in `DATA_DIR`).
 3. Keep today's sync contract: per-user document, server-owned `_rev`, compare-and-set, merge in
    `sync-stamps.js` mirroring `frontend/src/lib/sync-merge.js`. The client does not change.
 4. Cloud accounts have a **verified e-mail**. Self-hosted accounts keep the optional e-mail.
-5. Billing lives in `jackie-platform` (Stripe). The API only reads an `entitlements` table.
+5. Billing lives in `jackie-platform` (Stripe). It changes plans through a signed endpoint of the API
+   (section 11); only the API writes the `entitlements` table.
 6. Never commit secrets. Connection strings live in the host's environment and in the local
    `.env.local.jfit` (git-ignored).
 
@@ -277,6 +278,7 @@ is registered**; changing it later invalidates every passkey.
 | `RESEND_API_KEY`, `RESEND_FROM_EMAIL` | API host | e-mail codes |
 | `RP_ID`, `ORIGIN`, `RP_NAME` | API host | passkeys (already used today) |
 | `BILLING_WEBHOOK_SECRET` | API host and Vercel (`jackie-platform`) | signs the entitlement updates (secret) |
+| `JFIT_BILLING_URL` | API host | where a plan is bought; the web app links to it |
 
 The API host does not read Vercel's variables, and `jackie-platform` does not read the API host's.
 Each side only gets what it uses.
@@ -293,6 +295,7 @@ Decided (2026-12-13):
    Passkey `RP_ID=jackiesouto.com`, `ORIGIN=https://app.jackiesouto.com`. Resend sends from a
    verified `jackiesouto.com` address.
 4. **Pro trial requires a card up front. Plus trial has no card.**
+   The rules as built are under "Plans and trials" in the progress notes.
 
 Open:
 - User uploads in the cloud are **off at launch** (`MEDIA_UPLOADS=0`). Cloudflare R2 (proposal) is the
@@ -375,3 +378,86 @@ Open:
   address; a code to it recovers the account and confirms it.
 - Mailer: `RESEND_API_KEY` + `RESEND_FROM_EMAIL`, or `JFIT_MAILER=console` / `file:<path>` for local
   trials. Without one `CLOUD_MODE` does not start.
+- Done (phase 4): plans, trials, view-only, the client limit and the signed billing endpoint
+  (`api/billing/`, migration `004_entitlements.sql`, `frontend/src/components/Plan.jsx`).
+
+### Plans and trials (decided while building)
+
+- **Plus trial:** starts with the account, 30 days, no card. An account without a row (imported
+  from a self-hosted server) starts it the first time it is asked about.
+- **Pro trial:** only billing records it (`status: trialing`), after it has the card.
+- **One trial per plan per confirmed e-mail.** `trial_claims` keeps a keyed hash of the address
+  (with `APP_SECRET`, so rotating that secret forgets the claims) and outlives the account. A Plus
+  member can still try Pro.
+- **Write access:** `active`; `trialing` until `trial_ends_at`; `past_due` and `canceled` until
+  `period_ends_at`; admins always; a member with an active connection to a trainer whose Pro (paid
+  or in trial) is live. Otherwise the account is view-only.
+- **View-only** refuses with `402 view-only` what `api/billing/gate.js` lists; a test holds every
+  changing route in `openapi.yaml` to one of its lists. Reading, exporting, signing in, connecting
+  to a trainer, leaving and deleting stay open. The app keeps unsent changes on the device and
+  sends them once the account can write again. No plan logic deletes data.
+- **Pro:** needed to make invite codes, change, assign or comment, and to take on a client. The
+  limit is 20 distinct members with an active trainer grant plus `extraClients`; it is checked when
+  a connection is accepted. Lowering it ends nothing. Billing turning a Pro on also gives the
+  account the free-trainer role (`TRAINERS=1` must be set).
+- The store apps (Android, iPhone) show the state but no link to buy: their payment rules.
+
+## 11. The billing endpoint (contract for `jackie-platform`)
+
+`POST https://app.jackiesouto.com/api/billing/entitlements`, only with `CLOUD_MODE` and
+`BILLING_WEBHOOK_SECRET` (32 characters or more, the same on both sides).
+
+| Header | Value |
+| --- | --- |
+| `Content-Type` | `application/json` |
+| `X-JFit-Timestamp` | Unix time in seconds, at most 300 s from the API's clock |
+| `X-JFit-Signature` | `v1=` + hex HMAC-SHA256(secret, timestamp + `.` + the raw body) |
+| `Idempotency-Key` | the body's `eventId` |
+
+Body (up to 16 KB). Each event is the whole state of the account's plan, not a difference.
+
+| Field | | |
+| --- | --- | --- |
+| `eventId` | required | unique per change, e.g. the Stripe event id |
+| `occurredAt` | required | ISO 8601; an event older than the stored one is not applied |
+| `userId` or `email` | one required | the JFit account id, or its confirmed address |
+| `plan` | required | `free`, `plus`, `pro` |
+| `status` | required | `trialing`, `active`, `past_due`, `canceled`, `expired` |
+| `trialEndsAt` | for `trialing` | ISO 8601 |
+| `periodEndsAt` | | access for `past_due` and `canceled` lasts until then; send it |
+| `extraClients` | | Pro clients bought on top of 20; absent means none |
+| `stripeCustomerId`, `stripeSubscriptionId` | | stored for reference |
+
+```js
+const raw = JSON.stringify(event)
+const ts = Math.floor(Date.now() / 1000)
+const signature = 'v1=' + crypto.createHmac('sha256', secret).update(`${ts}.${raw}`).digest('hex')
+await fetch(url, { method: 'POST', body: raw, headers: { 'Content-Type': 'application/json',
+  'X-JFit-Timestamp': String(ts), 'X-JFit-Signature': signature, 'Idempotency-Key': event.eventId } })
+```
+
+```json
+{ "eventId": "evt_1Q", "occurredAt": "2027-01-05T10:00:00Z", "email": "trainer@example.com",
+  "plan": "pro", "status": "trialing", "trialEndsAt": "2027-02-04T10:00:00Z", "extraClients": 0 }
+```
+
+```json
+{ "ok": true, "applied": true, "userId": "u_abc",
+  "entitlement": { "plan": "pro", "status": "trialing", "trialEndsAt": "2027-02-04T10:00:00.000Z",
+                   "periodEndsAt": null, "clientLimit": 20 } }
+```
+
+| Status | `code` or `reason` | What to do |
+| --- | --- | --- |
+| 200 | `applied: true` | done |
+| 200 | `applied: false`, `stale` | a newer state is stored: nothing |
+| 200 | `applied: false`, `trial-used` | this address already had a trial of the plan: end the trial in Stripe or charge |
+| 400 | `bad-request` | fix the event; do not retry |
+| 401 | `signature-invalid`, `timestamp-stale` | check the secret and the clock; sign again |
+| 404 | `no-user` | no such account (not signed up yet, or deleted) |
+| 409 | `idempotency-mismatch` | the `eventId` was used with another body |
+| 413 | `too-large` | |
+| 503 | `storage-unavailable` | deliver again |
+
+A repeated delivery of the same `eventId` and body returns the first answer. Sign it again with the
+current time.

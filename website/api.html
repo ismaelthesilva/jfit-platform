@@ -2515,6 +2515,10 @@ main.api-main .lead { color: var(--fg-2); max-width: 58ch; margin: 14px 0 0; fon
     <span class="p-desc">No session, expired/revoked session, or a disabled account.<span class="r-sig"><code>{&quot;error&quot;:&quot;not signed in&quot;}</code></span></span>
   </div>
   <div class="prow rrow">
+    <span class="r-code s4">402</span>
+    <span class="p-desc">JFit Cloud: <code>view-only</code>, the account's trial or plan has ended. Nothing was stored.</span>
+  </div>
+  <div class="prow rrow">
     <span class="r-code s4">409</span>
     <span class="p-desc"><code>baseRev</code> is not the current revision: another client wrote since this one last read. Carries the current document so the client can merge and retry.</span>
   </div>
@@ -5147,6 +5151,10 @@ main.api-main .lead { color: var(--fg-2); max-width: 58ch; margin: 14px 0 0; fon
     <span class="p-desc">No session, expired/revoked session, or a disabled account.<span class="r-sig"><code>{&quot;error&quot;:&quot;not signed in&quot;}</code></span></span>
   </div>
   <div class="prow rrow">
+    <span class="r-code s4">402</span>
+    <span class="p-desc">JFit Cloud: <code>pro-required</code>.</span>
+  </div>
+  <div class="prow rrow">
     <span class="r-code s4">404</span>
     <span class="p-desc">Not found, or <code>trainers-off</code>.</span>
   </div>
@@ -5230,6 +5238,10 @@ main.api-main .lead { color: var(--fg-2); max-width: 58ch; margin: 14px 0 0; fon
   <div class="prow rrow">
     <span class="r-code s4">401</span>
     <span class="p-desc">No session, expired/revoked session, or a disabled account.<span class="r-sig"><code>{&quot;error&quot;:&quot;not signed in&quot;}</code></span></span>
+  </div>
+  <div class="prow rrow">
+    <span class="r-code s4">402</span>
+    <span class="p-desc">JFit Cloud, when accepting: <code>pro-required</code>, or <code>client-limit</code> with <code>limit</code> and <code>active</code>.</span>
   </div>
   <div class="prow rrow">
     <span class="r-code s4">404</span>
@@ -5483,6 +5495,10 @@ main.api-main .lead { color: var(--fg-2); max-width: 58ch; margin: 14px 0 0; fon
     <span class="p-desc">No session, expired/revoked session, or a disabled account.<span class="r-sig"><code>{&quot;error&quot;:&quot;not signed in&quot;}</code></span></span>
   </div>
   <div class="prow rrow">
+    <span class="r-code s4">402</span>
+    <span class="p-desc">JFit Cloud: <code>pro-required</code>.</span>
+  </div>
+  <div class="prow rrow">
     <span class="r-code s4">403</span>
     <span class="p-desc">Not allowed at this level, or the connection ended (<code>not-shared</code>).</span>
   </div>
@@ -5542,6 +5558,10 @@ main.api-main .lead { color: var(--fg-2); max-width: 58ch; margin: 14px 0 0; fon
     <span class="p-desc">No session, expired/revoked session, or a disabled account.<span class="r-sig"><code>{&quot;error&quot;:&quot;not signed in&quot;}</code></span></span>
   </div>
   <div class="prow rrow">
+    <span class="r-code s4">402</span>
+    <span class="p-desc">JFit Cloud: <code>pro-required</code>.</span>
+  </div>
+  <div class="prow rrow">
     <span class="r-code s4">403</span>
     <span class="p-desc">Not allowed at this level, or the connection ended (<code>not-shared</code>).</span>
   </div>
@@ -5594,6 +5614,10 @@ main.api-main .lead { color: var(--fg-2); max-width: 58ch; margin: 14px 0 0; fon
   <div class="prow rrow">
     <span class="r-code s4">401</span>
     <span class="p-desc">No session, expired/revoked session, or a disabled account.<span class="r-sig"><code>{&quot;error&quot;:&quot;not signed in&quot;}</code></span></span>
+  </div>
+  <div class="prow rrow">
+    <span class="r-code s4">402</span>
+    <span class="p-desc">JFit Cloud: <code>pro-required</code>.</span>
   </div>
   <div class="prow rrow">
     <span class="r-code s4">403</span>
@@ -5886,12 +5910,20 @@ main.api-main .lead { color: var(--fg-2); max-width: 58ch; margin: 14px 0 0; fon
     <span class="p-desc">No session, expired/revoked session, or a disabled account.<span class="r-sig"><code>{&quot;error&quot;:&quot;not signed in&quot;}</code></span></span>
   </div>
   <div class="prow rrow">
+    <span class="r-code s4">402</span>
+    <span class="p-desc">JFit Cloud, when taking a suggestion: <code>view-only</code>.</span>
+  </div>
+  <div class="prow rrow">
     <span class="r-code s4">403</span>
     <span class="p-desc">Not allowed at this level, or the connection ended (<code>not-shared</code>).</span>
   </div>
   <div class="prow rrow">
     <span class="r-code s4">404</span>
     <span class="p-desc">Not found, or <code>trainers-off</code>.</span>
+  </div>
+  <div class="prow rrow">
+    <span class="r-code s4">409</span>
+    <span class="p-desc">JFit Cloud, when staying with a trainer: <code>trainer-full</code>, they cannot take on another client.</span>
   </div>
   <div class="prow rrow">
     <span class="r-code s4">429</span>

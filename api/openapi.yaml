@@ -2410,6 +2410,9 @@ paths:
               examples:
                 missing: { value: { error: "state required" } }
                 invalid: { value: { error: "invalid state" } }
+        '402':
+          description: 'JFit Cloud: `view-only`, the account''s trial or plan has ended. Nothing was stored.'
+          content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
         '401': { $ref: '#/components/responses/Unauthorized' }
 
   /api/data/rev:
@@ -5169,6 +5172,9 @@ paths:
           content:
             application/json:
               schema: { type: object }
+        '402':
+          description: 'JFit Cloud: `pro-required`.'
+          content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404':
           description: Not found, or `trainers-off`.
@@ -5236,6 +5242,9 @@ paths:
           content:
             application/json:
               schema: { type: object }
+        '402':
+          description: 'JFit Cloud, when accepting: `pro-required`, or `client-limit` with `limit` and `active`.'
+          content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404':
           description: Not found, or `trainers-off`.
@@ -5411,6 +5420,9 @@ paths:
           content:
             application/json:
               schema: { type: object }
+        '402':
+          description: 'JFit Cloud: `pro-required`.'
+          content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403':
           description: Not allowed at this level, or the connection ended (`not-shared`).
@@ -5452,6 +5464,9 @@ paths:
           content:
             application/json:
               schema: { type: object }
+        '402':
+          description: 'JFit Cloud: `pro-required`.'
+          content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403':
           description: Not allowed at this level, or the connection ended (`not-shared`).
@@ -5492,6 +5507,9 @@ paths:
           content:
             application/json:
               schema: { type: object }
+        '402':
+          description: 'JFit Cloud: `pro-required`.'
+          content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403':
           description: Not allowed at this level, or the connection ended (`not-shared`).
@@ -5704,6 +5722,12 @@ paths:
           content:
             application/json:
               schema: { type: object }
+        '402':
+          description: 'JFit Cloud, when taking a suggestion: `view-only`.'
+          content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+        '409':
+          description: 'JFit Cloud, when staying with a trainer: `trainer-full`, they cannot take on another client.'
+          content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403':
           description: Not allowed at this level, or the connection ended (`not-shared`).
