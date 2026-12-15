@@ -356,3 +356,22 @@ Open:
 - With `CLOUD_MODE=1` but no `JFIT_DATABASE_URL` the server warns and runs on files.
 - `MEDIA_UPLOADS` and `LIBRARY` are forced off in the cloud: both write files.
 - A `pglite:<folder>` URL runs the API on PGlite, for local trials (development dependency).
+- Done (phase 3): verified e-mail sign-up and recovery in `CLOUD_MODE` (`api/email/`, migration
+  `003_email_signup.sql`, `frontend/src/components/EmailAuth.jsx`).
+
+### E-mail sign-up and recovery (decided while building)
+
+- Order: e-mail, code, then name and passkey. No unverified account is ever created, so section 5's
+  "unverified user" and its `email_codes.user_id` are not used; a code is tied to a keyed hash of
+  the address. A right code buys a 20 minute in-memory ticket that registration and recovery take.
+- Code: 6 digits, **10 minutes** (the doc's earlier 15 is replaced), 5 tries, single use, newest
+  only. Limits per address: 1 a minute, 6 an hour to send, 15 an hour to try; per network address:
+  20 an hour to send, 40 per 10 minutes to try. Set `TRUST_PROXY=1` behind a proxy.
+- `POST /api/email/start` answers the same for every address. Only a right code tells its sender
+  whether a profile exists.
+- Recovery adds a passkey and ends every session, scoped token, pairing code and device link.
+- Off in the cloud so every account has a confirmed address: password sign-in and OIDC.
+  `POST /api/account/email` is therefore not served. Imported accounts keep their unconfirmed
+  address; a code to it recovers the account and confirms it.
+- Mailer: `RESEND_API_KEY` + `RESEND_FROM_EMAIL`, or `JFIT_MAILER=console` / `file:<path>` for local
+  trials. Without one `CLOUD_MODE` does not start.

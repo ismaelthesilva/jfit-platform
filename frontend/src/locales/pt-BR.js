@@ -4326,6 +4326,18 @@ export const PT_BR_OVERRIDES = {
   "iOS ends it after 8 hours, and a swipe removes it. It comes back with your next set.": "O iOS encerra depois de 8 horas, e um deslize remove. Volta com sua próxima série.",
   "Android Settings, Apps, jFit, Notifications.": "Configurações do Android, Apps, jFit, Notificações.",
   "Follows the main page. Switch this on to pick the details and buttons for this type yourself.": "Segue a página principal. Ative isto para escolher você mesmo os detalhes e os botões deste tipo.",
+  // JFit Cloud: sign-up and recovery by e-mail code
+  "Adding a passkey here signs you out everywhere else.": "Ao adicionar uma chave de acesso aqui, você sai de todos os outros dispositivos.",
+  "Enter your e-mail. We send you a 6-digit code to confirm it is yours.": "Digite seu e-mail. Enviamos um código de 6 dígitos para confirmar que ele é seu.",
+  "No profile uses this e-mail yet. Pick a name to create one.": "Nenhum perfil usa este e-mail ainda. Escolha um nome para criar um.",
+  "Recover your account": "Recuperar sua conta",
+  "Send a new code in {0} s": "Enviar um novo código em {0} s",
+  "The e-mail could not be sent. Try again later.": "Não foi possível enviar o e-mail. Tente de novo mais tarde.",
+  "This e-mail already has a profile: {0}. Add a passkey for it on this device.": "Este e-mail já tem um perfil: {0}. Adicione uma chave de acesso para ele neste dispositivo.",
+  "Too many attempts. Try again in {0} s.": "Muitas tentativas. Tente de novo em {0} s.",
+  "Too many tries with that code. Ask for a new one.": "Muitas tentativas com esse código. Peça um novo.",
+  "We sent a code to {0}. It works for 10 minutes.": "Enviamos um código para {0}. Ele vale por 10 minutos.",
+  "Your e-mail confirmation ran out. Start again.": "A confirmação do seu e-mail expirou. Comece de novo.",
 }
 
 export default { ...pt, ...PT_BR_OVERRIDES }
