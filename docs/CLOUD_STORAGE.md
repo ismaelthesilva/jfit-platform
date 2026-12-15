@@ -319,7 +319,7 @@ Open:
 - Done (phase 1, step 2): the watch mailbox goes through `storage/watch-file.js` and the sharing
   log through `storage/share-file.js` (used by `share-log.js`). The three per-member stores share
   `storage/file-doc.js`. Same behaviour, same files.
-- Next: the same extraction for `org.json`, then `db.json` (accounts), then the Postgres adapter
-  with the request-scoped preload described in section 3b.
-- Known, not caused by this work: `library-unit.test.js` "the real catalogue list blocks every
-  built-in media file" fails because it expects far more catalogue hashes than JFit's own 300 clips.
+- Done (phase 1, step 3): `org.json` goes through `storage/org-file.js` (`load`, `save`). The org
+  store keeps its in-memory object and its single `mutate()` path; the adapter keeps the `.bak`
+  fallback. Same behaviour, same files.
+- Next: `db.json` (accounts) and the other server files, then the Postgres adapter.
