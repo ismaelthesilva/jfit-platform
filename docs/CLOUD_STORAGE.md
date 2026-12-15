@@ -316,7 +316,10 @@ Open:
 - Done (phase 1, step 1): the member's training document goes through `storage/state-file.js`
   (`read`, `readStrict`, `write`, `remove`, `stat`, `ids`), used by `server.js` and `coach/jobs.js`.
   Same behaviour, same files. `storage/` is copied into the Docker image.
-- Next: the same extraction for `watch-<uid>.json`, `share/`, `org.json`, then `db.json` (accounts),
-  then the Postgres adapter with the request-scoped preload described in section 3b.
+- Done (phase 1, step 2): the watch mailbox goes through `storage/watch-file.js` and the sharing
+  log through `storage/share-file.js` (used by `share-log.js`). The three per-member stores share
+  `storage/file-doc.js`. Same behaviour, same files.
+- Next: the same extraction for `org.json`, then `db.json` (accounts), then the Postgres adapter
+  with the request-scoped preload described in section 3b.
 - Known, not caused by this work: `library-unit.test.js` "the real catalogue list blocks every
   built-in media file" fails because it expects far more catalogue hashes than JFit's own 300 clips.

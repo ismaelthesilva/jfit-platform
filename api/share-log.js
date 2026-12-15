@@ -2,25 +2,20 @@
  * One file per member, DATA_DIR/share/<uid>.json, outside the state document so a sync merge never
  * touches it. Entries are only ever appended; the one exception is a look, which is folded into
  * that day's line per person and category ("Marco looked at your workouts on 5 Nov", design 6.3),
- * so a dashboard that polls does not write a thousand lines. Only the member reads it. */
-import fs from 'node:fs';
-import path from 'node:path';
+ * so a dashboard that polls does not write a thousand lines. Only the member reads it.
+ * The file itself is the share store's business (storage/share-file.js). */
 import crypto from 'node:crypto';
-import { atomicWrite } from './durable.js';
+import { createFileShareStore } from './storage/share-file.js';
 
 const DAY = 86400000;
-const safe = uid => String(uid).replace(/[^a-zA-Z0-9_-]/g, '');
-
 const INBOX_DAYS = 365;
 
-export function createShareLog({ dir, maxEntries = 5000, keepDays = 365, undoDays = 30, now = Date.now } = {}) {
-  const file = uid => path.join(dir, safe(uid) + '.json');
+export function createShareLog({ dir, store = createFileShareStore({ dir }), maxEntries = 5000, keepDays = 365, undoDays = 30, now = Date.now } = {}) {
   const cache = new Map();
 
   function read(uid) {
     if (cache.has(uid)) return cache.get(uid);
-    let doc;
-    try { doc = JSON.parse(fs.readFileSync(file(uid), 'utf8')); } catch { doc = null; }
+    let doc = store.read(uid);
     if (!doc || !Array.isArray(doc.log)) doc = { v: 1, log: [] };
     if (!Array.isArray(doc.inbox)) doc.inbox = [];
     if (!Array.isArray(doc.undo)) doc.undo = [];
@@ -36,8 +31,7 @@ export function createShareLog({ dir, maxEntries = 5000, keepDays = 365, undoDay
     const t = now();
     doc.inbox = doc.inbox.filter(i => (i.status === 'open' ? !(i.expires && i.expires < t - INBOX_DAYS * DAY) : (i.answeredAt || i.at) >= t - INBOX_DAYS * DAY)).slice(-500);
     doc.undo = doc.undo.filter(u => u.at >= t - undoDays * DAY).slice(-300);
-    fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
-    atomicWrite(file(uid), JSON.stringify(doc), 0o600);
+    store.write(uid, JSON.stringify(doc));
     cache.set(uid, doc);
   }
   const actorOf = a => (a ? { kind: a.kind, id: a.id, name: String(a.name || '').slice(0, 60) } : null);
@@ -108,7 +102,7 @@ export function createShareLog({ dir, maxEntries = 5000, keepDays = 365, undoDay
     /** Account deleted: the member's own log goes with them. */
     remove(uid) {
       cache.delete(uid);
-      try { fs.unlinkSync(file(uid)); } catch { /* never had one */ }
+      try { store.remove(uid); } catch { /* as before: a log that cannot be removed does not stop the delete */ }
     },
     /** A trainer or lead deleted their account: their name leaves every log it is in (design 10.4.4). */
     anonymize(memberIds, actorId) {
