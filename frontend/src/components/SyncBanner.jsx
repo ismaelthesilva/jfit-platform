@@ -5,6 +5,9 @@ import { DEMO } from '../lib/demo.js'
 import { t } from '../lib/i18n.js'
 import { connectionView, actionLabel, syncNowWithToast, pairAgain, connectServer, signInAgain, useOnline } from './ServerSync.jsx'
 import Icon from './Icon.jsx'
+import { usePlan, usePlanWatch } from '../store/usePlan.js'
+import { planNotice } from '../lib/plan.js'
+import { openPlan } from './Plan.jsx'
 
 // How long a change may sit unsent while the server is reachable before it is worth a word: the
 // push after an edit, or the one boot owes, lands well within this, and saying "not synced" for
@@ -75,9 +78,20 @@ export default function SyncBanner() {
   const local = useStore(s => showsLocalLine(s.S))
   const update = useStore(s => s.update)
   const conn = useConnection()
-  const { view, user, status } = conn
+  const { user, status } = conn
+  // JFit Cloud: the plan's word takes this line, unless the connection has a problem of its own.
+  // It is not hidden with the connection line: a view-only account has to be told.
+  const notice = planNotice(usePlanWatch())
+  const dismissed = usePlan(s => s.dismissed)
+  const sync = useStore(s => s.sync)
+  const own = conn.show && (conn.view.tone === 'off' || status === 'auth' || (conn.view.tone === 'bad' && sync?.lastError?.status !== 402))
+  const plan = !own && notice && (notice.kind === 'ended' || !dismissed) ? notice : null
+  const view = !plan ? conn.view : {
+    tone: plan.kind === 'ended' ? 'bad' : 'wait', icon: plan.kind === 'ended' ? 'lock' : 'warning', action: 'plan', label: null,
+    banner: plan.kind === 'ended' ? t('View only: your plan has ended. New changes stay on this device.') : t('Days left in your trial: {0}', plan.days)
+  }
   const quiet = view?.tone === 'quiet'
-  const show = conn.show && on && (!quiet || local)
+  const show = !!plan || (conn.show && on && (!quiet || local))
   const row = useRef(null)
 
   useLayoutEffect(() => {
@@ -96,6 +110,7 @@ export default function SyncBanner() {
     retry: () => { syncNowWithToast() },
     pair: pairAgain,
     connect: connectServer,
+    plan: openPlan,
     // Signed in, or with a session the server ended: the passkey right here. A guest goes to
     // Settings, where signing in sits next to creating a profile.
     signin: () => (user || status === 'auth' ? signInAgain() : nav('/settings/account')),
@@ -111,6 +126,7 @@ export default function SyncBanner() {
       {act ? <button className="conn" onClick={act}>{inner}</button> : <div className="conn">{inner}</div>}
       {/* Connecting or signing in is still in Settings, so hiding the line takes nothing away. */}
       {quiet && <button type="button" className="conn-x" aria-label={t('Close')} onClick={() => update(s => { s.connLocal = false })}><Icon name="xmark" /></button>}
+      {plan?.kind === 'ending' && <button type="button" className="conn-x" aria-label={t('Close')} onClick={() => usePlan.setState({ dismissed: true })}><Icon name="xmark" /></button>}
     </div>
   </div>
 }

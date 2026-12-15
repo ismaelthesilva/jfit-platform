@@ -77,6 +77,7 @@ const LABELS = {
   'auth.recovery.ok': 'Got back in with a recovery code',
   'auth.recovery.fail': 'Recovery failed',
   // JFit Cloud: the e-mail codes of sign-up and recovery (api/email/).
+  'billing.entitlement': 'Plan updated by billing',
   'auth.code.sent': 'Sent an e-mail code',
   'auth.code.ok': 'Confirmed an e-mail',
   'auth.code.fail': 'Wrong or expired e-mail code',

@@ -138,5 +138,8 @@ export function trainerError(e) {
   if (code === 'expired' || code === 'not-open') return t('That one is not open any more.')
   if (code === 'no-user') return t('No account with that id.')
   if (code === 'not-free') return t('They can’t train people privately on this server, so there’s nothing to keep.')
+  if (code === 'view-only') return t('Your account is view only: your trial or plan has ended.')
+  if (code === 'pro-required') return t('This needs jFit Pro.')
+  if (code === 'client-limit') return t('Your plan has no room for another client. Add more clients to your plan.')
   return e?.message || t('Something went wrong.')
 }

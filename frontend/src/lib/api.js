@@ -122,7 +122,11 @@ async function exchange(url, init) {
   try { data = await r.json() } catch { parsed = false }
   const body = parsed && data && typeof data === 'object' ? data : null
   // The body rides along on the error: a 409 from /api/data carries the server's document.
-  if (!r.ok) { const e = new Error(refusal(r.status, body)); e.status = r.status; e.data = body || {}; throw e }
+  if (!r.ok) {
+    // JFit Cloud refused for the plan: whoever shows it asks again (store/usePlan.js).
+    if (r.status === 402 && typeof window !== 'undefined') window.dispatchEvent(new Event('jfit:plan'))
+    const e = new Error(refusal(r.status, body)); e.status = r.status; e.data = body || {}; throw e
+  }
   if (!body) throw failure(t('The server answered with something other than jFit data.'), 'bad-response', r.status)
   return body
 }

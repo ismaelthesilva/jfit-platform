@@ -4338,6 +4338,16 @@ export const PT_BR_OVERRIDES = {
   "Too many tries with that code. Ask for a new one.": "Muitas tentativas com esse código. Peça um novo.",
   "We sent a code to {0}. It works for 10 minutes.": "Enviamos um código para {0}. Ele vale por 10 minutos.",
   "Your e-mail confirmation ran out. Start again.": "A confirmação do seu e-mail expirou. Comece de novo.",
+  // JFit Cloud: plans and view-only
+  "Days left in your trial: {0}": "Dias restantes no seu teste: {0}",
+  "Free with your trainer": "Grátis com seu treinador",
+  "Payment due": "Pagamento pendente",
+  "They cannot take on another client right now.": "No momento não é possível aceitar mais um cliente.",
+  "View only": "Somente leitura",
+  "View only: your plan has ended. New changes stay on this device.": "Somente leitura: seu plano terminou. As novas alterações ficam neste dispositivo.",
+  "Your account is view only: your trial or plan has ended.": "Sua conta está somente para leitura: o teste ou o plano terminou.",
+  "Your plan has no room for another client. Add more clients to your plan.": "Seu plano não tem espaço para mais um cliente. Adicione clientes ao plano.",
+  "Your trial or plan has ended. You can still see and export everything, and nothing is deleted. Choose a plan to make changes again.": "Seu teste ou plano terminou. Você ainda pode ver e exportar tudo, e nada é apagado. Escolha um plano para voltar a fazer alterações.",
 }
 
 export default { ...pt, ...PT_BR_OVERRIDES }
