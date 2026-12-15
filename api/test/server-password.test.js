@@ -380,8 +380,10 @@ for (const [label, stored] of [['current', () => pwHash], ['older parameters', (
     const attempts = [];
     let change, changed = false;
     // Stop once the change has answered. A sign-in with the old password sent after that is a real
-    // wrong password, and the sixth of those would pause the name for the new one below too.
-    for (let i = 0; i < 30 && !changed; i++) {
+    // wrong password, and the sixth of those would pause the name for the new one below too. Nine
+    // at most: on a loaded machine the change can be applied long before it answers, so no more
+    // than five may be sent after it.
+    for (let i = 0; i < 9 && !changed; i++) {
       attempts.push(login(h, 'Ana', GOOD, `198.51.100.${10 + i}`));
       if (i === 3) change = h.req('POST', '/api/account/password', { body: { next, current: GOOD }, cookie: owner, ip: '203.0.113.200' })
         .finally(() => { changed = true; });

@@ -40,6 +40,7 @@ import { effectiveRoutineId } from './queue.js';
 import { stampPut, highestStamp } from './sync-stamps.js';
 import { atomicWrite as durableWrite } from './durable.js';
 import { createFileStateStore } from './storage/state-file.js';
+import { createFileWatchStore } from './storage/watch-file.js';
 import { ipv6Groups, guardedLookup, pushEndpointError, MAX_PUSH_ENDPOINT, outboundLookup } from './net-guard.js';
 import { createIntegrations } from './integrations/index.js';
 import { integrationRoutes } from './integrations/routes.js';
@@ -245,8 +246,8 @@ const WID_KEEP = 50;
 // The members' training documents (state-<uid>.json) go through the state store (storage/state-file.js).
 const stateStore = createFileStateStore({ dir: DATA });
 // The watch relay's mailbox of a profile (watch-relay.js): the page's last snapshot and what its
-// Zepp OS watches sent. Small, rewritten whole like the state file.
-const watchFile = uid => path.join(DATA, 'watch-' + uid.replace(/[^a-zA-Z0-9_-]/g, '') + '.json');
+// Zepp OS watches sent. Small, rewritten whole like the state file (storage/watch-file.js).
+const watchStore = createFileWatchStore({ dir: DATA });
 // When a profile last fetched its document (GET /api/data). The document's own `_ts` moves only
 // on a push, so a device that only ever read — a second phone, a profile that trains elsewhere
 // and just looks — showed "last sync never" in the admin dashboard (QA 1.3.9). Kept on the user
@@ -950,8 +951,8 @@ setInterval(() => { for (const [k, v] of pairings) if (v.exp < Date.now()) pairi
 // Pairing codes for watches, in memory like the phone's: hashed, one per profile, ten minutes.
 const watchCodes = new Map();
 setInterval(() => { const now = Date.now(); for (const [k, v] of watchCodes) if (v.exp <= now) watchCodes.delete(k); }, 60000).unref();
-const readBox = uid => { try { return boxOf(JSON.parse(fs.readFileSync(watchFile(uid), 'utf8'))); } catch { return boxOf(null); } };
-const writeBox = (uid, box) => durableWrite(watchFile(uid), JSON.stringify(box), 0o600);
+const readBox = uid => boxOf(watchStore.read(uid));
+const writeBox = (uid, box) => watchStore.write(uid, JSON.stringify(box));
 // The watch link a request carries (`Authorization: Bearer ogw_…`), or null. Never a session: an
 // account that may not sign in, or whose sessions were all ended since, has no live links either.
 function watchLinkFor(req) {
@@ -1584,7 +1585,7 @@ function removeAccount(u) {
   presence.delete(u.id);
   // The training history and any Coach credential of theirs, both outside db.json.
   try { stateStore.remove(u.id); } catch { /* already gone */ }
-  try { fs.unlinkSync(watchFile(u.id)); } catch { /* never had a watch */ }
+  try { watchStore.remove(u.id); } catch { /* already gone */ }
   try { coachConfig.clearProfileAuth(u.id); } catch { /* nothing stored */ }
   // The Coach's own record of them: plans waiting for a yes, the job history, the cohort switch.
   try { coachJobs.removeUser(u.id); } catch (e) { console.error('coach: could not remove the record of', u.id, e.message); }
@@ -2906,7 +2907,7 @@ const routes = {
     const id = text(body.id) || null;
     if (dropWatchLinks(db, user.id, id)) saveDb();
     // The last watch gone: nothing is left to read the mailbox.
-    if (!listWatchLinks(db, user.id).length) { try { fs.unlinkSync(watchFile(user.id)); } catch { /* none */ } }
+    if (!listWatchLinks(db, user.id).length) { try { watchStore.remove(user.id); } catch { /* already gone */ } }
     audit(req, 'auth.watch.unlink', { user });
     json(res, 200, { ok: true, links: listWatchLinks(db, user.id) });
   },
