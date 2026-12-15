@@ -1,12 +1,13 @@
 # JFit Cloud: storage and sign-in design
 
-Status: **draft for review. No application code has been changed.**
+Status: **being built, see "Progress" at the end.**
 Scope: the hosted JFit (Plus and Pro plans) on Postgres (Neon). The self-hosted, free version keeps
 working exactly as it does today (JSON files in `DATA_DIR`).
 
 ## 1. Goals and rules
 
-1. One codebase. `STORAGE=file` (default, self-hosted) or `STORAGE=postgres` (`DATABASE_URL` set).
+1. One codebase. Files by default (self-hosted); Postgres when `CLOUD_MODE=1` and
+   `JFIT_DATABASE_URL` are both set.
 2. Standard Postgres only (no Neon-only features in the schema), so the database can move.
 3. Keep today's sync contract: per-user document, server-owned `_rev`, compare-and-set, merge in
    `sync-stamps.js` mirroring `frontend/src/lib/sync-merge.js`. The client does not change.
@@ -269,14 +270,13 @@ is registered**; changing it later invalidates every passkey.
 
 | Name | Where | Purpose |
 | --- | --- | --- |
-| `STORAGE=postgres`, `CLOUD_MODE=1` | API host | select the adapter, turn on verified e-mail |
-| `DATABASE_URL` | API host, `.env.local.jfit` | pooled connection |
-| `DATABASE_URL_UNPOOLED` | migration runs only | direct connection |
-| `APP_SECRET`, `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` | API host | replace the `secret` and `vapid.json` files |
+| `CLOUD_MODE=1` | API host | with `JFIT_DATABASE_URL`: Postgres adapters and the cloud behaviour |
+| `JFIT_DATABASE_URL` | API host, `.env.local.jfit` | pooled connection (secret) |
+| `JFIT_DATABASE_URL_UNPOOLED` | migration runs only | direct connection (secret) |
+| `APP_SECRET`, `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` | API host | required in cloud; replace the `secret` and `vapid.json` files (secret) |
 | `RESEND_API_KEY`, `RESEND_FROM_EMAIL` | API host | e-mail codes |
 | `RP_ID`, `ORIGIN`, `RP_NAME` | API host | passkeys (already used today) |
-| `BILLING_WEBHOOK_SECRET` | API host and Vercel (`jackie-platform`) | signs the entitlement updates |
-| `S3_*` / `R2_*` | API host | media bucket |
+| `BILLING_WEBHOOK_SECRET` | API host and Vercel (`jackie-platform`) | signs the entitlement updates (secret) |
 
 The API host does not read Vercel's variables, and `jackie-platform` does not read the API host's.
 Each side only gets what it uses.
@@ -330,3 +330,29 @@ Open:
   `vapid.json` stay as they are (section 8).
 - Not moved: the shared library (`shared/`) and uploads, which are files for object storage.
 - Next: the Postgres adapter.
+- Done (phase 2): Postgres adapters for every store above (`storage/pg/`), migration
+  `002_adapters.sql`, the importer `storage/import-files.js`, a conformance suite that runs the same
+  tests on files and on Postgres (PGlite; `JFIT_TEST_DATABASE_URL` runs it on a local Postgres), and
+  end-to-end server tests in `CLOUD_MODE`.
+
+### How the Postgres adapters work (decided while building)
+
+- **Everything is mirrored in memory**, the per-member documents included, loaded at boot. The
+  request-scoped preload of section 3b only re-reads the caller's own state if its `rev` moved.
+  Loading per request was not enough: reminders, nudges, the trainer dashboard and the coach read
+  other members' documents synchronously, and a miss there would look like an empty profile. Memory
+  grows with the stored data; an LRU with a wider preload is the next step if that gets large.
+- **Writes** are queued in order. A response is held until its request's writes are committed; if
+  one fails the answer is `503 storage-unavailable` (or `409 conflict`, with the stored document for
+  `PUT /api/data`) and none of the handler's headers are sent. Bookkeeping writes (activity log,
+  last pull, the integrations outbox) hold no answer.
+- A failed document write is undone in memory. A failed accounts or org save stays in memory and
+  goes with the next save, as a failed file write does today.
+- `rev` is a per-row compare-and-set; for `user_state` it follows the document's `_rev`.
+- Rows keep the record exactly as the files do (`data` column); the typed columns of 001 are copies.
+  002 drops the foreign keys on accounts and org tables (the application owns integrity, and one
+  orphan row would fail every later save), and stores documents as `json`, which keeps NUL escapes.
+- **One instance only.** A second one would overwrite accounts and org from its own memory.
+- With `CLOUD_MODE=1` but no `JFIT_DATABASE_URL` the server warns and runs on files.
+- `MEDIA_UPLOADS` and `LIBRARY` are forced off in the cloud: both write files.
+- A `pglite:<folder>` URL runs the API on PGlite, for local trials (development dependency).
