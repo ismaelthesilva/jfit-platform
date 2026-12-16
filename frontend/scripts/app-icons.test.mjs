@@ -69,10 +69,10 @@ describe('the Halloween icon', () => {
     expect(scene(read(v.art)).length).toBeGreaterThan(10)
   })
 
-  it('is dark at the edges, orange on the dumbbell, pale on the moon', () => {
+  it('is dark at the edges, orange on the mark, pale on the moon', () => {
     const shapes = scene(read(v.art))
     const at = (x, y) => shapes.find(s => s.hit(x, y)).color(x, y).map(Math.round)
-    expect(at(256, 256)).toEqual([255, 122, 26])   // the bar
+    expect(at(256, 256)).toEqual([255, 122, 26])   // the mark
     expect(at(90, 110)).toEqual([247, 232, 180])   // the moon's lit side
     const corner = at(10, 500)
     expect(Math.max(...corner)).toBeLessThan(40)
@@ -100,13 +100,13 @@ describe('the Christmas icon', () => {
     expect(scene(read(v.art)).length).toBeGreaterThan(20)
   })
 
-  it('a lime dumbbell in a Santa hat, wrapped with a red ribbon, on a dark winter night', () => {
+  it('the lime JF mark in a Santa hat, with a red bow, on a dark winter night', () => {
     const shapes = scene(read(v.art))
     const at = (x, y) => shapes.find(s => s.hit(x, y)).color(x, y).map(Math.round)
-    expect(at(256, 256)).toEqual([163, 230, 53])    // the bar, jFit lime
-    expect(at(165, 140)).toEqual([230, 57, 70])     // the hat
-    expect(at(357, 300)).toEqual([230, 57, 70])     // the ribbon
-    expect(at(150, 164)).toEqual([248, 249, 250])   // the hat's brim
+    expect(at(256, 256)).toEqual([163, 230, 53])    // the mark, jFit lime
+    expect(at(195, 160)).toEqual([230, 57, 70])     // the hat
+    expect(at(280, 320)).toEqual([230, 57, 70])     // the bow
+    expect(at(175, 190)).toEqual([248, 249, 250])   // the hat's brim
     expect(Math.max(...at(10, 500))).toBeLessThan(40)
   })
 
