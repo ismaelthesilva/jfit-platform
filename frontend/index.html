@@ -84,18 +84,11 @@
 <style>
   #boot{position:fixed;inset:0;z-index:2147483000;display:grid;place-items:center;background:#0c0e12;transition:opacity .22s ease-out}
   #boot.out{opacity:0;pointer-events:none}
-  #boot svg{width:112px;height:auto;overflow:visible}
-  #boot rect,#boot ellipse{transform-box:fill-box;transform-origin:center}
-  #boot .bar{animation:boot-bar .32s cubic-bezier(.3,.7,.4,1) both}
-  #boot .pl{animation:boot-plate .28s cubic-bezier(.3,.7,.4,1.3) both}
-  #boot .pr{animation:boot-plate-r .28s cubic-bezier(.3,.7,.4,1.3) both}
-  #boot .in{animation-delay:.22s}
-  #boot .outer{animation-delay:.36s}
-  #boot .db{animation:boot-rep 1.25s ease-in-out .75s infinite}
-  #boot ellipse{fill:#a3e635;opacity:.12;animation:boot-shadow 1.25s ease-in-out .75s infinite}
-  @keyframes boot-bar{from{transform:scaleX(0)}}
-  @keyframes boot-plate{from{transform:translateX(-40px);opacity:0}}
-  @keyframes boot-plate-r{from{transform:translateX(40px);opacity:0}}
+  #boot .wrap{display:flex;flex-direction:column;align-items:center;animation:boot-in .4s cubic-bezier(.3,.7,.4,1.3) both}
+  #boot img{width:132px;height:auto;display:block}
+  #boot img.db{animation:boot-rep 1.25s ease-in-out .75s infinite}
+  #boot .sh{width:110px;height:8px;margin-top:22px;border-radius:50%;background:#a3e635;opacity:.12;animation:boot-shadow 1.25s ease-in-out .75s infinite}
+  @keyframes boot-in{from{transform:translateY(-40px) scale(.85);opacity:0}}
   @keyframes boot-rep{50%{transform:translateY(-26px)}}
   @keyframes boot-shadow{50%{transform:scaleX(.72);opacity:.05}}
   #boot.fail{place-items:center;padding:24px}
@@ -104,22 +97,13 @@
   #boot.fail code{display:block;margin:14px 0 18px;padding:10px;border-radius:10px;background:#1a1d24;color:#a9b0bc;font-size:12px;text-align:left;word-break:break-word;-webkit-user-select:text;user-select:text}
   #boot.fail button{font:inherit;font-weight:600;color:#0c0e12;background:#a3e635;border:0;border-radius:12px;min-height:44px;padding:0 28px}
   @media (prefers-reduced-motion:reduce){
-    #boot .bar,#boot .pl,#boot .pr,#boot ellipse{animation:none}
-    #boot .db{animation:boot-breathe 1.6s ease-in-out infinite}
+    #boot .wrap,#boot .sh{animation:none}
+    #boot img.db{animation:boot-breathe 1.6s ease-in-out infinite}
     @keyframes boot-breathe{50%{opacity:.55}}
   }
 </style>
 <div id="boot" aria-hidden="true">
-  <svg viewBox="80 140 352 250">
-    <ellipse cx="256" cy="372" rx="150" ry="9"/>
-    <g class="db" fill="#a3e635">
-      <rect class="bar" x="80" y="242" width="352" height="28"/>
-      <rect class="pl in" x="131" y="169" width="47" height="174"/>
-      <rect class="pr in" x="334" y="169" width="47" height="174"/>
-      <rect class="pl outer" x="80" y="199" width="36" height="114"/>
-      <rect class="pr outer" x="396" y="199" width="36" height="114"/>
-    </g>
-  </svg>
+  <div class="wrap"><img class="db" src="jfit-logo.png" alt=""><div class="sh"></div></div>
 </div>
 <div id="root"></div>
 <script type="module" src="/src/main.jsx"></script>
