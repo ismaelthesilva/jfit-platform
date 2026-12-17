@@ -235,8 +235,8 @@ JFit's code is open source (AGPL-3.0). You can run your own copy:
 You need [Docker](https://docs.docker.com/get-docker/) with Compose.
 
 ```bash
-git clone https://github.com/ismaelthesilva/jfit
-cd jfit
+git clone https://github.com/ismaelthesilva/jfit-platform
+cd jfit-platform
 cp .env.example .env
 docker compose up -d --build
 ```
@@ -372,7 +372,7 @@ See [ROADMAP.md](ROADMAP.md) for what is planned and [CHANGELOG.md](CHANGELOG.md
 
 Pull requests are welcome; start with [CONTRIBUTING.md](CONTRIBUTING.md). Pull requests are signed
 off once with the [Contributor License Agreement](CLA.md). For bugs and ideas, open an
-[issue](https://github.com/ismaelthesilva/jfit/issues). For anything else, including licensing the
+[issue](https://github.com/ismaelthesilva/jfit-platform/issues). For anything else, including licensing the
 exercise media, write to **me@ismaelsilva.com**. Security problems: see [SECURITY.md](SECURITY.md).
 
 ## License
