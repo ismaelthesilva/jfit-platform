@@ -13,7 +13,7 @@
   "dependencies": {
     "@simplewebauthn/server": "^14.2.1",
     "pg": "^8.23.1",
-    "undici": "^7.30.5",
+    "undici": "^8.14.1",
     "web-push": "^4.0.0"
   },
   "optionalDependencies": {
