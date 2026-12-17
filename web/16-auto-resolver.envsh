@@ -1,0 +1,7 @@
+#!/bin/sh
+# RESOLVER=auto: ask the DNS server this container was given. The nginx image's
+# 15-local-resolvers.envsh reads it from /etc/resolv.conf (and brackets IPv6 addresses)
+# when NGINX_ENTRYPOINT_LOCAL_RESOLVERS is set. For hosts whose DNS address is not fixed.
+if [ "${RESOLVER:-}" = auto ]; then
+    export RESOLVER="${NGINX_LOCAL_RESOLVERS:-127.0.0.11}"
+fi

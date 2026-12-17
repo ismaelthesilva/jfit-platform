@@ -26,6 +26,23 @@ COPY frontend/ ./
 ARG APP_BUILD=""
 RUN APP_BUILD="$APP_BUILD" npm run build
 
+# The exercise media. A host that builds from the repository (docs/RAILWAY.md) only has the
+# git-crypt ciphertext: given the key as GITCRYPT_KEY_BASE64, this stage decrypts it. It is thrown
+# away afterwards, so neither the key nor git-crypt reaches the final image. Without the key the
+# files pass through untouched.
+FROM --platform=$BUILDPLATFORM alpine:3 AS media
+ARG GITCRYPT_KEY_BASE64=""
+COPY catalogue/media/ /media/
+RUN set -e; [ -n "$GITCRYPT_KEY_BASE64" ] || exit 0; \
+    apk add --no-cache git-crypt >/dev/null; \
+    echo "$GITCRYPT_KEY_BASE64" | base64 -d > /tmp/key; \
+    find /media -type f | while read -r f; do \
+      head -c 10 "$f" | grep -qa GITCRYPT || continue; \
+      git-crypt smudge --key-file=/tmp/key < "$f" > /tmp/plain || { echo "cannot decrypt $f: wrong GITCRYPT_KEY_BASE64?"; exit 1; }; \
+      cat /tmp/plain > "$f"; \
+    done; \
+    rm -f /tmp/key /tmp/plain
+
 FROM nginxinc/nginx-unprivileged:1-alpine
 # Same reason as in api/Dockerfile: alpine fixes land faster than the nginx image is rebuilt.
 # The base's last instruction is USER 101, and apk then exits 99 — it cannot open its log as
@@ -78,12 +95,14 @@ COPY web/nginx.conf.template /etc/nginx/templates/default.conf.template
 # may not write in /docker-entrypoint.d, so the sed failed the build there.
 USER root
 COPY --chmod=755 web/05-check-base-path.sh /docker-entrypoint.d/
+COPY --chmod=755 web/16-auto-resolver.envsh /docker-entrypoint.d/
 RUN sed -i 's/\r$//' /docker-entrypoint.d/05-check-base-path.sh
+RUN sed -i 's/\r$//' /docker-entrypoint.d/16-auto-resolver.envsh
 USER 101
 COPY --from=build /app/frontend/dist /usr/share/nginx/html
 # The exercise stills and animations, 180 px, JFit's own, all rights reserved: see
 # catalogue/media/NOTICE.md. They ship inside the image; nothing is downloaded at start-up.
-COPY catalogue/media/ /usr/share/nginx/html/exercise-media/
+COPY --from=media /media/ /usr/share/nginx/html/exercise-media/
 # A checkout without the git-crypt key holds ciphertext: fail the build rather than ship it.
 # CI has no key and only needs to know that the image builds and serves: with
 # ALLOW_LOCKED_MEDIA=1 the encrypted files are removed and the image has no exercise media.
@@ -105,6 +124,7 @@ ENV PORT=3000
 # default, which is correct for compose. Nothing listens on it elsewhere, and an unreachable
 # resolver makes every /api request hang rather than fail, so any other runtime has to say
 # what its DNS is: on Kubernetes, the kube-dns/CoreDNS service address (commonly 10.96.0.10).
+# RESOLVER=auto with NGINX_ENTRYPOINT_LOCAL_RESOLVERS=1 takes the container's own (Railway).
 ENV RESOLVER=127.0.0.11
 # Empty = the CF-Connecting-IP header is dropped before it reaches the API, so it cannot be
 # forged by a direct client. Set to $http_cf_connecting_ip only when Cloudflare is really in
