@@ -13,6 +13,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { mediaLocked } from './encrypted.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const out = path.resolve(process.argv[2] || 'frontend/dist')
@@ -21,6 +22,11 @@ const appDir = process.env.APP_MEDIA_DIR
 const clipExt = process.env.VITE_CLIP_EXT === 'webp' ? '.webp' : '.mp4'
 if (clipExt === '.webp' && !appDir) {
   console.error('VITE_CLIP_EXT=webp needs APP_MEDIA_DIR: the repository only has the MP4 animations')
+  process.exit(1)
+}
+
+if (mediaLocked(media)) {
+  console.error('catalogue/media is encrypted: run git-crypt unlock <key> first')
   process.exit(1)
 }
 

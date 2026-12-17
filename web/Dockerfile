@@ -81,9 +81,11 @@ COPY --chmod=755 web/05-check-base-path.sh /docker-entrypoint.d/
 RUN sed -i 's/\r$//' /docker-entrypoint.d/05-check-base-path.sh
 USER 101
 COPY --from=build /app/frontend/dist /usr/share/nginx/html
-# The exercise stills and animations, 180 px, licensed from Gym visual for openGym only: see
+# The exercise stills and animations, 180 px, JFit's own, all rights reserved: see
 # catalogue/media/NOTICE.md. They ship inside the image; nothing is downloaded at start-up.
 COPY catalogue/media/ /usr/share/nginx/html/exercise-media/
+# A checkout without the git-crypt key holds ciphertext: fail the build rather than ship it.
+RUN if grep -rqa GITCRYPT /usr/share/nginx/html/exercise-media/still /usr/share/nginx/html/exercise-media/clip; then echo 'catalogue/media is encrypted: run git-crypt unlock <key> before building'; exit 1; fi
 
 # Set Default ENVs for nginx
 ENV NGINX_PORT=80
