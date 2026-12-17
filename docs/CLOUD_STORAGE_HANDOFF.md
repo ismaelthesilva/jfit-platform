@@ -110,13 +110,10 @@ its `postgres://` URL in both variables.
 
 ## What is left for you, outside this repo
 
-1. **`jackie-platform`:** Plus and Pro products, monthly and annual prices, extra clients (US$2
-   each or +10 for US$15), card-required Pro trial, and the caller of the billing endpoint
-   (contract in CLOUD_STORAGE.md section 11). Handle `applied: false, trial-used`.
-2. **Account deletion does not cancel a Stripe subscription.** The API does not tell billing. Add a
-   way to cancel (a billing portal link, or a job that checks for deleted accounts) before selling.
-3. **Host variables** as above, on the API host. In Vercel only what `jackie-platform` needs:
-   `BILLING_WEBHOOK_SECRET` and the API's address.
+1. **Stripe:** `stripe login`, `node scripts/stripe-setup.mjs`, then the webhook endpoint
+   `https://<host>/api/billing/stripe` in the dashboard (events in CLOUD_STORAGE.md section 11).
+2. **Extra Pro clients** are not on sale yet.
+3. **Host variables** as above, on the API host.
 4. **Resend:** verify `jackiesouto.com` (SPF, DKIM) and create the API key.
 5. **Hosting:** the API container at `app.jackiesouto.com` as a persistent container, **exactly one
    instance**, with the web container in front so app and API share the origin. No serverless.

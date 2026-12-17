@@ -45,7 +45,7 @@ export const ALWAYS_OPEN = new Set([
   'POST /api/sharing/disconnect', 'POST /api/sharing/leave', 'POST /api/sharing/inbox/seen', 'POST /api/sharing/inbox/answer', 'POST /api/sharing/undo',
   'POST /api/trainer/codes/revoke', 'POST /api/trainer/requests/answer', 'POST /api/trainer/disconnect', 'POST /api/trainer/leave-gym', 'POST /api/gym/staff',
   'POST /api/integrations/disconnect', 'POST /api/coach/forget',
-  'POST /api/billing/entitlements'
+  'POST /api/billing/entitlements', 'POST /api/billing/checkout', 'POST /api/billing/portal', 'POST /api/billing/stripe'
 ]);
 // Everything under /api/admin/ is the operator's and is open as well.
 export const isOpen = key => ALWAYS_OPEN.has(key) || / \/api\/admin\//.test(key);

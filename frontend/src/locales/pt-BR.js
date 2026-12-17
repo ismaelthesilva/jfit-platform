@@ -4,6 +4,13 @@
 import pt from './pt.js'
 
 export const PT_BR_OVERRIDES = {
+  // --- buying a plan in JFit Cloud; "Mensal", "Anual" and the prices are inherited ---
+  "Subscribe to {0}": "Assinar o {0}",
+  "Try {0} free for {1} days": "Testar o {0} grátis por {1} dias",
+  "A card is needed. jFit Pro adds training other people.": "É preciso um cartão. O jFit Pro adiciona o treino de outras pessoas.",
+  "Manage subscription": "Gerenciar assinatura",
+  "Could not open the payment page. Try again.": "Não foi possível abrir a página de pagamento. Tente novamente.",
+  "You already have a subscription. Change it under Manage subscription.": "Você já tem uma assinatura. Altere em Gerenciar assinatura.",
   // --- Settings first screen in groups (#1105); "Watches" (Relógios) is inherited ---
   "Set once": "Configurar uma vez",
   "Connections": "Conexões",

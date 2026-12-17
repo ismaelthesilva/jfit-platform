@@ -3,7 +3,7 @@ import crypto from 'node:crypto';
 import { checkSignature, parseEvent, applyEvent, trains, MAX_BODY } from './webhook.js';
 import { clientLimit, clientsOf } from './plans.js';
 
-export function billingRoutes({ json, readSession, audit, secret, store, access, org, emailHash, userById, userByEmail, onPro, billingUrl, now = () => Date.now() }) {
+export function billingRoutes({ json, readSession, audit, secret, store, access, org, emailHash, userById, userByEmail, onPro, billingUrl, checkout = null, now = () => Date.now() }) {
   // The signature covers the bytes as sent, so they are read here rather than parsed by readBody.
   const rawBody = req => new Promise((resolve, reject) => {
     const chunks = [];
@@ -25,7 +25,8 @@ export function billingRoutes({ json, readSession, audit, secret, store, access,
         canWrite, reason,
         plan: row?.plan || null, status: row?.status || null, trialEndsAt: row?.trialEndsAt || null, periodEndsAt: row?.periodEndsAt || null,
         ...(row?.plan === 'pro' ? { clients: { active: clientsOf(org.get().grants, user.id).size, limit: clientLimit(row) } } : {}),
-        billingUrl: billingUrl || null
+        billingUrl: billingUrl || null,
+        ...(checkout ? await checkout.describe(user, row) : {})
       });
     }
   };

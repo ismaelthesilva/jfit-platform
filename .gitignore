@@ -68,3 +68,8 @@ catalogue/media-unlicensed/
 /scripts/media/build-media.py
 /scripts/media/build-app-webp.py
 /scripts/catalogue/drafts-from-pack.py
+
+# JFit Cloud: local database, trial data and secrets (the repository is public)
+.env.*
+!.env.example
+.local-cloud/

@@ -858,6 +858,7 @@ paths:
                     name: { type: string, description: 'The account name, exactly (surrounding spaces are ignored).' }
             example: { name: "Ada", current: "correct horse battery staple" }
       responses:
+        '502': { description: 'JFit Cloud: `billing-unavailable`, the subscription could not be ended, so nothing was deleted.' }
         '200':
           description: The account and everything of theirs is gone.
           headers:
@@ -3719,6 +3720,7 @@ paths:
               properties:
                 id: { type: string, description: The user id. }
       responses:
+        '502': { description: 'JFit Cloud: `billing-unavailable`, the subscription could not be ended, so nothing was deleted.' }
         '200':
           description: The account and everything of theirs is gone.
           content:
@@ -6048,7 +6050,82 @@ paths:
                       active: { type: integer }
                       limit: { type: integer }
                   billingUrl: { type: [string, 'null'], description: '`JFIT_BILLING_URL`, where a plan is bought.' }
+                  checkout: { type: boolean, description: 'With Stripe set up: a plan can be bought here.' }
+                  subscribed: { type: boolean, description: 'With Stripe set up: a subscription is running.' }
+                  proTrial: { type: boolean, description: 'With Stripe set up: the address has not had a Pro trial.' }
+                  prices:
+                    type: [object, 'null']
+                    description: 'With Stripe set up: `plus` and `pro`, each with `month` and `year` as `{ amount, currency }` (minor units).'
         '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /api/billing/checkout:
+    post:
+      tags: [billing]
+      operationId: createCheckout
+      summary: 'JFit Cloud: start a Stripe Checkout for a plan'
+      description: |
+        Only with `CLOUD_MODE`, `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET` (404 otherwise).
+        A card is asked for. Pro starts with a 30 day trial once per address; Plus bought during its
+        free trial keeps the days left.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [plan, interval]
+              properties:
+                plan: { type: string, enum: [plus, pro] }
+                interval: { type: string, enum: [month, year] }
+      responses:
+        '200':
+          description: Where to send the browser.
+          content:
+            application/json:
+              schema: { type: object, properties: { url: { type: string } } }
+        '400': { description: '`bad-request`: no such plan on sale.' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: '`email-unverified`.' }
+        '409': { description: '`already-subscribed`: change the plan in the portal.' }
+        '502': { description: '`billing-unavailable`: Stripe did not answer.' }
+
+  /api/billing/portal:
+    post:
+      tags: [billing]
+      operationId: createBillingPortal
+      summary: 'JFit Cloud: open the Stripe customer portal'
+      description: Only with Stripe set up. Change plan or card, see invoices, cancel.
+      responses:
+        '200':
+          description: Where to send the browser.
+          content:
+            application/json:
+              schema: { type: object, properties: { url: { type: string } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '409': { description: '`no-subscription`.' }
+        '502': { description: '`billing-unavailable`.' }
+
+  /api/billing/stripe:
+    post:
+      tags: [billing]
+      operationId: stripeWebhook
+      summary: 'JFit Cloud: Stripe webhook (signed)'
+      description: |
+        Only with Stripe set up. Verified with `Stripe-Signature`. The subscription is read back from
+        Stripe, so the order of deliveries does not matter.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object }
+      responses:
+        '200': { description: Taken, or not one of JFit's. }
+        '400': { description: '`bad-request`.' }
+        '401': { description: '`signature-invalid`.' }
+        '409': { description: '`busy`: the same event is being handled.' }
+        '413': { description: '`too-large`.' }
+        '502': { description: '`billing-unavailable`: deliver again.' }
 
   /api/billing/entitlements:
     post:

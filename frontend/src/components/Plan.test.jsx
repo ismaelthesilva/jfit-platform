@@ -92,6 +92,27 @@ describe('plan on screen', () => {
     expect(mocks.store.pushState).toHaveBeenCalled()
   })
 
+  it('offers the plans on sale and sends the choice to Stripe', async () => {
+    const prices = { plus: { month: { amount: 900, currency: 'usd' } }, pro: { month: { amount: 3900, currency: 'usd' } } }
+    usePlan.setState({ plan: { canWrite: true, reason: 'trialing', plan: 'plus', trialEndsAt: soon(), checkout: true, subscribed: false, proTrial: true, prices } })
+    mocks.api = vi.fn(async () => ({ url: 'https://checkout.example/s' }))
+    const assign = vi.fn()
+    vi.spyOn(window.location, 'assign').mockImplementation(assign)
+    const sheet = await mount(<PlanSheet />)
+    expect(sheet.textContent).toContain('Subscribe to jFit Plus')
+    expect(sheet.textContent).toContain('Try jFit Pro free for 30 days')
+    await act(async () => [...sheet.querySelectorAll('button')].find(b => b.textContent.includes('jFit Pro free')).click())
+    expect(mocks.api).toHaveBeenCalledWith('/api/billing/checkout', { method: 'POST', body: JSON.stringify({ plan: 'pro', interval: 'month' }) })
+    expect(assign).toHaveBeenCalledWith('https://checkout.example/s')
+  })
+
+  it('offers the portal to someone who already subscribes', async () => {
+    usePlan.setState({ plan: { canWrite: true, reason: 'active', plan: 'plus', checkout: true, subscribed: true } })
+    const sheet = await mount(<PlanSheet />)
+    expect(sheet.textContent).toContain('Manage subscription')
+    expect(sheet.textContent).not.toContain('Subscribe to')
+  })
+
   it('shows the plan and a trainer’s clients', async () => {
     usePlan.setState({ plan: { canWrite: true, reason: 'active', plan: 'pro', clients: { active: 3, limit: 30 } } })
     const sheet = await mount(<><PlanSheet /><PlanRow /></>)

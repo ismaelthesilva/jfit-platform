@@ -12,8 +12,8 @@ working exactly as it does today (JSON files in `DATA_DIR`).
 3. Keep today's sync contract: per-user document, server-owned `_rev`, compare-and-set, merge in
    `sync-stamps.js` mirroring `frontend/src/lib/sync-merge.js`. The client does not change.
 4. Cloud accounts have a **verified e-mail**. Self-hosted accounts keep the optional e-mail.
-5. Billing lives in `jackie-platform` (Stripe). It changes plans through a signed endpoint of the API
-   (section 11); only the API writes the `entitlements` table.
+5. Billing is part of the API: Stripe Checkout, the customer portal and a webhook (section 11). Only
+   the API writes the `entitlements` table.
 6. Never commit secrets. Connection strings live in the host's environment and in the local
    `.env.local.jfit` (git-ignored).
 
@@ -245,8 +245,8 @@ is registered**; changing it later invalidates every passkey.
   +10 clients for US$15. A client connected to a paying trainer uses JFit free.
 - The API enforces the limit with one query over `grants` (active grants where the trainer is the
   grantee, counted per distinct member) against `entitlements.client_limit`.
-- Stripe and the sales page stay in `jackie-platform`. The webhook there calls a signed endpoint on
-  the JFit API (shared secret), and only the API writes `entitlements`. (Open decision, section 9.)
+- Stripe is called by the API itself (section 11). Prices in USD, monthly and yearly. Extra clients
+  are not on sale yet.
 - Not decided here: card-up-front for the Pro trial, Apple/Google in-app purchase rules, US sales
   tax. Check before store submission.
 
@@ -277,7 +277,8 @@ is registered**; changing it later invalidates every passkey.
 | `APP_SECRET`, `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` | API host | required in cloud; replace the `secret` and `vapid.json` files (secret) |
 | `RESEND_API_KEY`, `RESEND_FROM_EMAIL` | API host | e-mail codes |
 | `RP_ID`, `ORIGIN`, `RP_NAME` | API host | passkeys (already used today) |
-| `BILLING_WEBHOOK_SECRET` | API host and Vercel (`jackie-platform`) | signs the entitlement updates (secret) |
+| `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` | API host | plans (secrets, section 11) |
+| `BILLING_WEBHOOK_SECRET` | API host | optional, signs entitlement updates from elsewhere (secret) |
 | `JFIT_BILLING_URL` | API host | where a plan is bought; the web app links to it |
 
 The API host does not read Vercel's variables, and `jackie-platform` does not read the API host's.
@@ -402,7 +403,32 @@ Open:
   account the free-trainer role (`TRAINERS=1` must be set).
 - The store apps (Android, iPhone) show the state but no link to buy: their payment rules.
 
-## 11. The billing endpoint (contract for `jackie-platform`)
+## 11. Plans with Stripe
+
+With `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET` (`api/billing/stripe.js`, `stripe-routes.js`;
+no SDK). Decided 2026-12-17, replacing the billing in `jackie-platform`.
+
+- `node scripts/stripe-setup.mjs` (Plus US$9 or US$90 a year, Pro US$39 or US$390) makes the products, the prices
+  (found by their lookup keys `jfit_<plan>_<month|year>`, so no price id is configured) and the
+  customer portal. Test mode unless `--live`.
+- Checkout always takes a card. Pro starts with 30 free days, once per address. Plus has its free
+  30 days without Stripe; bought during them, the days left are kept.
+- The webhook is `POST /api/billing/stripe`, with `customer.subscription.created`, `.updated`,
+  `.deleted`, `.paused`, `.resumed` and `checkout.session.completed`. It reads the subscription back
+  from Stripe, so order does not matter. A failed renewal stays writable for 7 days.
+- Deleting an account deletes its Stripe customer first, which ends the subscription. If Stripe does
+  not answer, nothing is deleted.
+- Changing plan, card and cancelling happen in the portal.
+
+Locally this prints the webhook secret and forwards the events:
+
+```bash
+stripe listen --events checkout.session.completed,customer.subscription.created,customer.subscription.updated,customer.subscription.deleted,customer.subscription.paused,customer.subscription.resumed --forward-to localhost:3000/api/billing/stripe
+```
+
+### The signed entitlement endpoint (optional)
+
+Another billing system can write a plan directly. Without `BILLING_WEBHOOK_SECRET` it is off.
 
 `POST https://app.jackiesouto.com/api/billing/entitlements`, only with `CLOUD_MODE` and
 `BILLING_WEBHOOK_SECRET` (32 characters or more, the same on both sides).

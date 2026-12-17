@@ -332,7 +332,7 @@ main.api-main .lead { color: var(--fg-2); max-width: 58ch; margin: 14px 0 0; fon
   <p class="api-facts">
     <span>OpenAPI 3.1.0</span>
     <span>openGym v1.4.5</span>
-    <span>183 endpoints</span>
+    <span>186 endpoints</span>
     <span>AGPL-3.0-or-later</span>
   </p>
 
@@ -726,6 +726,10 @@ main.api-main .lead { color: var(--fg-2); max-width: 58ch; margin: 14px 0 0; fon
   <div class="prow rrow">
     <span class="r-code s4">429</span>
     <span class="p-desc">Paused by the sign-in throttle (see <i>Throttling</i> in the description). The request was not looked at; try again after <code>Retry-After</code> seconds.<span class="r-sig"><code>{&quot;error&quot;:&quot;too many attempts, try again later&quot;}</code></span></span>
+  </div>
+  <div class="prow rrow">
+    <span class="r-code s5">502</span>
+    <span class="p-desc">JFit Cloud: <code>billing-unavailable</code>, the subscription could not be ended, so nothing was deleted.</span>
   </div>
     </div>
   </div>
@@ -1942,11 +1946,140 @@ main.api-main .lead { color: var(--fg-2); max-width: 58ch; margin: 14px 0 0; fon
     <div class="ptab">
   <div class="prow rrow">
     <span class="r-code s2">200</span>
-    <span class="p-desc">The account's access.<span class="r-sig">{ canWrite: boolean, reason: &quot;admin&quot; | &quot;trialing&quot; | &quot;active&quot; | &quot;past_due&quot; | &quot;canceled&quot; | &quot;covered&quot; | &quot;view-only&quot;, plan: &quot;free&quot; | &quot;plus&quot; | &quot;pro&quot; | null, status: string | null, trialEndsAt: string | null <span class="p-hint">(date-time)</span>, periodEndsAt: string | null <span class="p-hint">(date-time)</span>, clients: object, billingUrl: string | null }</span></span>
+    <span class="p-desc">The account's access.<span class="r-sig">{ canWrite: boolean, reason: &quot;admin&quot; | &quot;trialing&quot; | &quot;active&quot; | &quot;past_due&quot; | &quot;canceled&quot; | &quot;covered&quot; | &quot;view-only&quot;, plan: &quot;free&quot; | &quot;plus&quot; | &quot;pro&quot; | null, status: string | null, trialEndsAt: string | null <span class="p-hint">(date-time)</span>, periodEndsAt: string | null <span class="p-hint">(date-time)</span>, clients: object, billingUrl: string | null, checkout: boolean, subscribed: boolean, proTrial: boolean, prices: object | null }</span></span>
   </div>
   <div class="prow rrow">
     <span class="r-code s4">401</span>
     <span class="p-desc">No session, expired/revoked session, or a disabled account.<span class="r-sig"><code>{&quot;error&quot;:&quot;not signed in&quot;}</code></span></span>
+  </div>
+    </div>
+  </div>
+</details>
+
+<details class="ep" id="op-createCheckout">
+  <summary>
+    <span class="m post">POST</span>
+    <span class="ep-path"><code>/api/billing/checkout</code></span>
+    <span class="ep-chev" aria-hidden="true"></span>
+    <span class="ep-sum">JFit Cloud: start a Stripe Checkout for a plan</span>
+  </summary>
+  <div class="ep-body">
+<p>Only with <code>CLOUD_MODE</code>, <code>STRIPE_SECRET_KEY</code> and <code>STRIPE_WEBHOOK_SECRET</code> (404 otherwise). A card is asked for. Pro starts with a 30 day trial once per address; Plus bought during its free trial keeps the days left.</p>
+    <p class="ep-auth"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2.5"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><span>Requires a session: the cookie set at sign-in, or <code>Authorization: Bearer &lt;token&gt;</code> from mobile-app pairing.</span></p>
+
+<p class="ep-h">Request body <span class="p-hint">(JSON)</span></p><div class="ptab">
+  <div class="prow">
+    <span class="p-name">plan<em class="p-req" title="required">required</em></span>
+    <span class="p-type">&quot;plus&quot; | &quot;pro&quot;</span>
+    <span class="p-desc"></span>
+  </div>
+  <div class="prow">
+    <span class="p-name">interval<em class="p-req" title="required">required</em></span>
+    <span class="p-type">&quot;month&quot; | &quot;year&quot;</span>
+    <span class="p-desc"></span>
+  </div>
+</div>
+    <p class="ep-h">Responses</p>
+    <div class="ptab">
+  <div class="prow rrow">
+    <span class="r-code s2">200</span>
+    <span class="p-desc">Where to send the browser.<span class="r-sig">{ url: string }</span></span>
+  </div>
+  <div class="prow rrow">
+    <span class="r-code s4">400</span>
+    <span class="p-desc"><code>bad-request</code>: no such plan on sale.</span>
+  </div>
+  <div class="prow rrow">
+    <span class="r-code s4">401</span>
+    <span class="p-desc">No session, expired/revoked session, or a disabled account.<span class="r-sig"><code>{&quot;error&quot;:&quot;not signed in&quot;}</code></span></span>
+  </div>
+  <div class="prow rrow">
+    <span class="r-code s4">403</span>
+    <span class="p-desc"><code>email-unverified</code>.</span>
+  </div>
+  <div class="prow rrow">
+    <span class="r-code s4">409</span>
+    <span class="p-desc"><code>already-subscribed</code>: change the plan in the portal.</span>
+  </div>
+  <div class="prow rrow">
+    <span class="r-code s5">502</span>
+    <span class="p-desc"><code>billing-unavailable</code>: Stripe did not answer.</span>
+  </div>
+    </div>
+  </div>
+</details>
+
+<details class="ep" id="op-createBillingPortal">
+  <summary>
+    <span class="m post">POST</span>
+    <span class="ep-path"><code>/api/billing/portal</code></span>
+    <span class="ep-chev" aria-hidden="true"></span>
+    <span class="ep-sum">JFit Cloud: open the Stripe customer portal</span>
+  </summary>
+  <div class="ep-body">
+<p>Only with Stripe set up. Change plan or card, see invoices, cancel.</p>
+    <p class="ep-auth"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2.5"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><span>Requires a session: the cookie set at sign-in, or <code>Authorization: Bearer &lt;token&gt;</code> from mobile-app pairing.</span></p>
+
+
+    <p class="ep-h">Responses</p>
+    <div class="ptab">
+  <div class="prow rrow">
+    <span class="r-code s2">200</span>
+    <span class="p-desc">Where to send the browser.<span class="r-sig">{ url: string }</span></span>
+  </div>
+  <div class="prow rrow">
+    <span class="r-code s4">401</span>
+    <span class="p-desc">No session, expired/revoked session, or a disabled account.<span class="r-sig"><code>{&quot;error&quot;:&quot;not signed in&quot;}</code></span></span>
+  </div>
+  <div class="prow rrow">
+    <span class="r-code s4">409</span>
+    <span class="p-desc"><code>no-subscription</code>.</span>
+  </div>
+  <div class="prow rrow">
+    <span class="r-code s5">502</span>
+    <span class="p-desc"><code>billing-unavailable</code>.</span>
+  </div>
+    </div>
+  </div>
+</details>
+
+<details class="ep" id="op-stripeWebhook">
+  <summary>
+    <span class="m post">POST</span>
+    <span class="ep-path"><code>/api/billing/stripe</code><span class="ep-chip public">public</span></span>
+    <span class="ep-chev" aria-hidden="true"></span>
+    <span class="ep-sum">JFit Cloud: Stripe webhook (signed)</span>
+  </summary>
+  <div class="ep-body">
+<p>Only with Stripe set up. Verified with <code>Stripe-Signature</code>. The subscription is read back from Stripe, so the order of deliveries does not matter.</p>
+    <p class="ep-auth"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2.5"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><span>Public: no authentication required.</span></p>
+
+<p class="ep-h">Request body <span class="p-hint">(JSON)</span></p>
+    <p class="ep-h">Responses</p>
+    <div class="ptab">
+  <div class="prow rrow">
+    <span class="r-code s2">200</span>
+    <span class="p-desc">Taken</span>
+  </div>
+  <div class="prow rrow">
+    <span class="r-code s4">400</span>
+    <span class="p-desc"><code>bad-request</code>.</span>
+  </div>
+  <div class="prow rrow">
+    <span class="r-code s4">401</span>
+    <span class="p-desc"><code>signature-invalid</code>.</span>
+  </div>
+  <div class="prow rrow">
+    <span class="r-code s4">409</span>
+    <span class="p-desc"><code>busy</code>: the same event is being handled.</span>
+  </div>
+  <div class="prow rrow">
+    <span class="r-code s4">413</span>
+    <span class="p-desc"><code>too-large</code>.</span>
+  </div>
+  <div class="prow rrow">
+    <span class="r-code s5">502</span>
+    <span class="p-desc"><code>billing-unavailable</code>: deliver again.</span>
   </div>
     </div>
   </div>
@@ -6870,6 +7003,10 @@ main.api-main .lead { color: var(--fg-2); max-width: 58ch; margin: 14px 0 0; fon
   <div class="prow rrow">
     <span class="r-code s4">404</span>
     <span class="p-desc">No user with that id.<span class="r-sig"><code>{&quot;error&quot;:&quot;no such user&quot;}</code></span></span>
+  </div>
+  <div class="prow rrow">
+    <span class="r-code s5">502</span>
+    <span class="p-desc">JFit Cloud: <code>billing-unavailable</code>, the subscription could not be ended, so nothing was deleted.</span>
   </div>
     </div>
   </div>

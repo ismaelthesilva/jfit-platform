@@ -30,10 +30,12 @@ export function usePlanWatch() {
   useEffect(() => {
     refreshPlan()
     if (!cloud || !uid) return
+    // Back from Stripe's checkout: its word can reach the server a few seconds after the person.
+    const later = /[?&]billing=success/.test(window.location.search) ? [3000, 10000].map(ms => setTimeout(refreshPlan, ms)) : []
     const again = () => { if (document.visibilityState !== 'hidden') refreshPlan() }
     window.addEventListener(PLAN_EVENT, again)
     document.addEventListener('visibilitychange', again)
-    return () => { window.removeEventListener(PLAN_EVENT, again); document.removeEventListener('visibilitychange', again) }
+    return () => { later.forEach(clearTimeout); window.removeEventListener(PLAN_EVENT, again); document.removeEventListener('visibilitychange', again) }
   }, [cloud, uid])
   return cloud && uid ? plan : null
 }

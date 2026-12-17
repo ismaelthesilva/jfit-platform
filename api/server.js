@@ -55,6 +55,8 @@ import { createBillingStore } from './billing/store.js';
 import { createAccess, VIEW_ONLY, PRO_REQUIRED } from './billing/access.js';
 import { NEEDS_PLAN, NEEDS_PRO } from './billing/gate.js';
 import { billingRoutes } from './billing/routes.js';
+import { stripeClient } from './billing/stripe.js';
+import { createStripeBilling } from './billing/stripe-routes.js';
 import { ipv6Groups, guardedLookup, pushEndpointError, MAX_PUSH_ENDPOINT, outboundLookup } from './net-guard.js';
 import { createIntegrations } from './integrations/index.js';
 import { integrationRoutes } from './integrations/routes.js';
@@ -864,7 +866,7 @@ const clearCookie = COOKIE === LEGACY_COOKIE
 // Authorization header is the only credential the route reads, and no browser attaches one.
 // The connector's OAuth registration and token exchange (oauth.js) are called by the assistant's
 // own server: the code and verifier in the body are the credential, and no cookie is read.
-const CSRF_EXEMPT = new Set(['POST /api/oauth/register', 'POST /api/oauth/token', 'POST /api/oauth/revoke', 'POST /api/pair/redeem', 'POST /api/watch/redeem', 'POST /api/watch/box', 'POST /api/oidc/app/redeem', 'PUT /api/token/data', 'POST /api/billing/entitlements']);
+const CSRF_EXEMPT = new Set(['POST /api/oauth/register', 'POST /api/oauth/token', 'POST /api/oauth/revoke', 'POST /api/pair/redeem', 'POST /api/watch/redeem', 'POST /api/watch/box', 'POST /api/oidc/app/redeem', 'PUT /api/token/data', 'POST /api/billing/entitlements', 'POST /api/billing/stripe']);
 // The routes that answer to the credential in the body and never to a Bearer. No Bearer is the
 // credential that acts there, so none buys the shortcut below: any valid token would do, the
 // attacker's own included.
@@ -1609,6 +1611,17 @@ function removeAccount(u) {
   // What they shared with the server stops being shared; copies others took stay theirs.
   try { library.removeUser(u.id); } catch (e) { console.error('library: could not withdraw items of', u.id, e.message); }
   saveDb();
+}
+
+// JFit Cloud: the subscription ends before the account does. When Stripe cannot be asked the
+// account stays, and the request answers 502.
+async function subscriptionStays(res, u) {
+  try { await billing?.forget?.(u); return false; }
+  catch (e) {
+    console.error('billing: could not end the subscription of', u.id, e.message);
+    json(res, 502, { error: 'the subscription could not be ended, try again in a moment', code: 'billing-unavailable' });
+    return true;
+  }
 }
 
 const passwordRoutes = {
@@ -2419,16 +2432,31 @@ if (CLOUD.on) {
   const secret = String(process.env.BILLING_WEBHOOK_SECRET || '').trim();
   if (secret && secret.length < 32) console.warn('BILLING_WEBHOOK_SECRET is shorter than 32 characters: the billing endpoint is off');
   if (!secret) console.warn('BILLING_WEBHOOK_SECRET is not set: the billing endpoint is off');
-  billing = {
-    store, access,
-    routes: billingRoutes({
+  // Paying for Pro is what makes a trainer on JFit Cloud.
+  const onPro = user => { if (TRAINERS && !org.rolesOf(user.id).freeTrainer) org.setFreeTrainer(user.id, true, 'billing'); };
+  const stripeKey = String(process.env.STRIPE_SECRET_KEY || '').trim();
+  const stripeSecret = String(process.env.STRIPE_WEBHOOK_SECRET || '').trim();
+  let checkout = null;
+  if (stripeKey && stripeSecret) {
+    // STRIPE_API_BASE points tests at a stand-in, and only ever with a test key.
+    const apiBase = /^(sk|rk)_test_/.test(stripeKey) ? String(process.env.STRIPE_API_BASE || '').trim() : '';
+    checkout = createStripeBilling({
+      request: stripeClient({ secretKey: stripeKey, apiBase: apiBase || undefined }), webhookSecret: stripeSecret,
+      json, readBody, readSession, audit, store, access, emailHash, userById, onPro,
+      appUrl: ORIGIN.replace(/\/+$/, '') + String(process.env.BASE_PATH || '').replace(/\/+$/, '')
+    });
+  } else console.warn('STRIPE_SECRET_KEY and STRIPE_WEBHOOK_SECRET are not both set: plans cannot be bought');
+  const entitlements = billingRoutes({
       json, readSession, audit, store, access, org, emailHash, userById,
       secret: secret.length >= 32 ? secret : null,
       userByEmail: v => { const email = normalizeEmail(v); return db.users.find(u => u.email === email && u.emailVerifiedAt) || null; },
-      // Paying for Pro is what makes a trainer on JFit Cloud.
-      onPro: user => { if (TRAINERS && !org.rolesOf(user.id).freeTrainer) org.setFreeTrainer(user.id, true, 'billing'); },
+      onPro, checkout,
       billingUrl: String(process.env.JFIT_BILLING_URL || '').trim()
-    })
+  });
+  billing = {
+    store, access,
+    forget: checkout?.forget,
+    routes: { ...entitlements, ...checkout?.routes }
   };
 }
 // Sends the refusal `no` ({ status, body }) if there is one.
@@ -2927,6 +2955,9 @@ const routes = {
     const proof = paired && !passwordWayIn(user) ? 'device' : await proveOwner(req, res, user, body, 'account-delete');
     if (!proof) return;
     // Everything above awaited: the session may have ended, and another admin may have left.
+    if (readSession(req) !== user) return json(res, 401, { error: 'not signed in' });
+    if (lastAdmin()) return refuseLastAdmin();
+    if (await subscriptionStays(res, user)) return;
     if (readSession(req) !== user) return json(res, 401, { error: 'not signed in' });
     if (lastAdmin()) return refuseLastAdmin();
     removeAccount(user);
@@ -3595,6 +3626,8 @@ const routes = {
     if (isOwner(u)) return json(res, 400, { error: 'the owner cannot be deleted; hand the role to another admin first' });
     if (isAdmin(u) && !isOwner(admin)) { audit(req, 'admin.denied', { ok: false, user: admin, target: u }); return json(res, 403, { error: 'only the owner can delete an admin' }); }
     const name = u.name;
+    if (await subscriptionStays(res, u)) return;
+    if (!db.users.includes(u)) return json(res, 404, { error: 'no such user' });
     removeAccount(u);
     // Logged with the name, because the id is about to mean nothing to anyone reading this back.
     audit(req, 'admin.user.delete', { user: admin, msg: name });

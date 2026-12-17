@@ -25,5 +25,7 @@ export function applyCloudDefaults(env = process.env) {
   env.LIBRARY = 'off';
   // Every account starts with a confirmed e-mail: the other ways of making one are off.
   env.PASSWORD_LOGIN = '0';
+  // No "continue without account": the hosted version is for accounts, with a plan.
+  env.ALLOW_GUEST = '0';
   env.OIDC_ISSUER = '';
 }
