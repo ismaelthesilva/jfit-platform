@@ -9,6 +9,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { mediaLocked } from './encrypted.mjs'
 
 const MAX = 1080
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
@@ -35,6 +36,8 @@ export function mp4Size(b) {
   }
   return best
 }
+
+if (mediaLocked(MEDIA)) { console.log('media are encrypted (no git-crypt key): check skipped'); process.exit(0) }
 
 const problems = []
 let n = 0

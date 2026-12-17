@@ -10,6 +10,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import crypto from 'node:crypto'
 import { fileURLToPath } from 'node:url'
+import { mediaLocked } from './encrypted.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const MEDIA = path.join(ROOT, 'catalogue/media')
@@ -34,6 +35,11 @@ export function catalogueHashes(dir = MEDIA) {
 const render = hashes => JSON.stringify({ v: 1, algo: 'sha256', count: hashes.length, hashes }) + '\n'
 
 if (import.meta.url === `file://${process.argv[1]}`) {
+  // Hashing ciphertext would put useless checksums in the blocklist.
+  if (mediaLocked(MEDIA)) {
+    console.log('media are encrypted (no git-crypt key): hashes not ' + (process.argv.includes('--check') ? 'checked' : 'written'))
+    process.exit(process.argv.includes('--check') ? 0 : 1)
+  }
   const hashes = catalogueHashes()
   const text = render(hashes)
   if (process.argv.includes('--check')) {
