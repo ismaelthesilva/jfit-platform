@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import webpush from 'web-push';
+import * as webpush from 'web-push';
 import { boundPort, softPasskey } from './helpers.mjs';
 import { migratedDb } from './pg-helpers.mjs';
 
