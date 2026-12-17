@@ -25,16 +25,16 @@ if (clipExt === '.webp' && !appDir) {
   process.exit(1)
 }
 
-if (mediaLocked(media)) {
-  console.error('catalogue/media is encrypted: run git-crypt unlock <key> first')
-  process.exit(1)
-}
-
 // A release folder holds one kind of file: asking it for the other copied nothing, and an app
 // without a single animation passed every check after (#962). Checked before anything is copied.
 const clipFrom = appDir || path.join(media, 'clip')
 if (!fs.existsSync(clipFrom) || !fs.readdirSync(clipFrom).some(f => f.endsWith(clipExt))) {
   console.error(`no ${clipExt} animations in ${clipFrom}${appDir && clipExt === '.mp4' ? ': a release folder holds WebP, set VITE_CLIP_EXT=webp' : ''}`)
+  process.exit(1)
+}
+
+if (mediaLocked(media)) {
+  console.error('catalogue/media is encrypted: run git-crypt unlock <key> first')
   process.exit(1)
 }
 

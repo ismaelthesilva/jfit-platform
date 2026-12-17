@@ -117,7 +117,8 @@ test('the real catalogue list blocks every built-in media file (by hash, nothing
     try { names = fs.readdirSync(path.join(media, sub)).slice(0, 3); } catch { /* an image without the catalogue */ }
     for (const n of names) sample.push(path.join(media, sub, n));
   }
-  for (const f of sample) assert.ok(set.has(crypto.createHash('sha256').update(fs.readFileSync(f)).digest('hex')), f);
+  const locked = f => fs.readFileSync(f).subarray(1, 9).equals(Buffer.from('GITCRYPT'));
+  for (const f of sample.filter(f => !locked(f))) assert.ok(set.has(crypto.createHash('sha256').update(fs.readFileSync(f)).digest('hex')), f);
 });
 
 test('auto-hide: three different people, or one licence report; reports before an approval do not count', () => {

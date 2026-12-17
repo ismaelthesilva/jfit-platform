@@ -236,7 +236,8 @@ test('the files: metadata, WebM, size caps, a type that does not fit, the profil
   // A 1:1 copy of a built-in catalogue picture: blocked by its hash, whatever it is called.
   const stillDir = path.join(API, '..', 'catalogue', 'media', 'still');
   const first = fs.existsSync(stillDir) ? fs.readdirSync(stillDir).find(n => n.endsWith('.webp')) : null;
-  if (first) {
+  // Without the git-crypt key the file is ciphertext, not a picture: nothing to try.
+  if (first && !fs.readFileSync(path.join(stillDir, first)).subarray(1, 9).equals(Buffer.from('GITCRYPT'))) {
     const bytes = fs.readFileSync(path.join(stillDir, first));
     assert.equal((await h.put('u_anna', bytes, 'image/webp')).status, 201);
     const lic = await h.share('u_anna', { type: 'exercise', payload: { ex: { n: 'My squat' }, media: ref(bytes, 'image/webp', 'image') } });
