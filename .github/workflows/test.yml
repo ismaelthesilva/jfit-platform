@@ -411,6 +411,8 @@ jobs:
           file: ./web/Dockerfile
           load: true
           tags: opengym-web:ci
+          # CI has no git-crypt key: the image is built and started without the exercise media.
+          build-args: ALLOW_LOCKED_MEDIA=1
           cache-from: type=gha,scope=ci-web
           cache-to: type=gha,mode=max,scope=ci-web
       - name: mcp

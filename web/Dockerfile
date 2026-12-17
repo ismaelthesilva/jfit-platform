@@ -85,7 +85,17 @@ COPY --from=build /app/frontend/dist /usr/share/nginx/html
 # catalogue/media/NOTICE.md. They ship inside the image; nothing is downloaded at start-up.
 COPY catalogue/media/ /usr/share/nginx/html/exercise-media/
 # A checkout without the git-crypt key holds ciphertext: fail the build rather than ship it.
-RUN if grep -rqa GITCRYPT /usr/share/nginx/html/exercise-media/still /usr/share/nginx/html/exercise-media/clip; then echo 'catalogue/media is encrypted: run git-crypt unlock <key> before building'; exit 1; fi
+# CI has no key and only needs to know that the image builds and serves: with
+# ALLOW_LOCKED_MEDIA=1 the encrypted files are removed and the image has no exercise media.
+# Never set it for an image that people will use.
+ARG ALLOW_LOCKED_MEDIA=0
+USER root
+RUN cd /usr/share/nginx/html/exercise-media \
+ && if grep -rqa GITCRYPT still clip; then \
+      if [ "$ALLOW_LOCKED_MEDIA" != 1 ]; then echo 'catalogue/media is encrypted: run git-crypt unlock <key> before building'; exit 1; fi; \
+      rm -rf still clip; echo 'catalogue/media is encrypted: building WITHOUT exercise media'; \
+    fi
+USER 101
 
 # Set Default ENVs for nginx
 ENV NGINX_PORT=80
