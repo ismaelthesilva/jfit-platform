@@ -527,6 +527,9 @@ jobs:
       - name: Phone bundle + cap sync
         run: npm run build:mobile
         working-directory: frontend
+        # CI has no git-crypt key: the APKs built here have no exercise media.
+        env:
+          ALLOW_LOCKED_MEDIA: '1'
       # The Wear OS watch app too (wear/, docs/WEAR_OS.md): its JVM tests (the sync protocol, the
       # codec contract with the phone, the redesign's rules) and a release compile.
       - name: JVM unit tests, sideload APK, play flavour compiles, F-Droid APK, openGym Offline APK, Wear OS

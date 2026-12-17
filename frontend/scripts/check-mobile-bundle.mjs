@@ -16,6 +16,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { checkAppMedia, loadCatalogue } from './check-app-media.mjs'
+import { mediaLocked } from '../../scripts/catalogue/encrypted.mjs'
 
 const COPIES = [
   'dist',
@@ -51,7 +52,9 @@ export function checkMobileMedia(root, exdb) {
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const root = resolve(process.argv[2] || join(dirname(fileURLToPath(import.meta.url)), '..'))
   const problems = checkMobileBundle(root)
-  if (!problems.length) problems.push(...checkMobileMedia(root, await loadCatalogue()))
+  // A CI build without the git-crypt key has no media to look for (stage-media.mjs).
+  const noMedia = process.env.ALLOW_LOCKED_MEDIA === '1' && mediaLocked(join(root, '../catalogue/media'))
+  if (!problems.length && !noMedia) problems.push(...checkMobileMedia(root, await loadCatalogue()))
   if (problems.length) {
     for (const p of problems) console.error('✗ ' + p)
     process.exit(1)

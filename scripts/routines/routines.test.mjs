@@ -1,4 +1,5 @@
 // node --test scripts/routines/   (CI: the routines job in .github/workflows/test.yml)
+import { mediaLocked } from '../catalogue/encrypted.mjs'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -107,8 +108,11 @@ test('imageInfo reads jpg, png and webp sizes and nothing else', () => {
   assert.deepEqual(imageInfo(png), { type: 'png', width: 640, height: 480 })
   const jpg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 4, 0, 0, 0xff, 0xc0, 0, 17, 8, 0x01, 0xe0, 0x02, 0x80, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])
   assert.deepEqual(imageInfo(jpg), { type: 'jpg', width: 640, height: 480 })
-  const still = fs.readFileSync(path.join(ROOT, 'catalogue/media/still/0025.webp'))   // bytes only, never decoded
-  assert.equal(imageInfo(still).type, 'webp')
+  // A real still too, unless this checkout has no git-crypt key.
+  if (!mediaLocked(path.join(ROOT, 'catalogue/media'))) {
+    const still = fs.readFileSync(path.join(ROOT, 'catalogue/media/still/0025.webp'))   // bytes only, never decoded
+    assert.equal(imageInfo(still).type, 'webp')
+  }
   assert.equal(imageInfo(Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"></svg>                ')), null)
 })
 

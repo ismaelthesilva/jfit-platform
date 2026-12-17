@@ -33,7 +33,10 @@ if (!fs.existsSync(clipFrom) || !fs.readdirSync(clipFrom).some(f => f.endsWith(c
   process.exit(1)
 }
 
-if (mediaLocked(media)) {
+// CI has no git-crypt key and only needs to know that the app builds: ALLOW_LOCKED_MEDIA=1 stages
+// the notices and no media. Never for a package people will use, nor with a release folder.
+const locked = mediaLocked(media)
+if (locked && (process.env.ALLOW_LOCKED_MEDIA !== '1' || appDir)) {
   console.error('catalogue/media is encrypted: run git-crypt unlock <key> first')
   process.exit(1)
 }
@@ -49,8 +52,10 @@ const copyDir = (from, to, ext) => {
   return n
 }
 const dest = path.join(out, 'exercise-media')
-const stills = copyDir(path.join(media, 'still'), path.join(dest, 'still'), '.webp')
-const clips = copyDir(clipFrom, path.join(dest, 'clip'), clipExt)
+fs.mkdirSync(dest, { recursive: true })
+const stills = locked ? 0 : copyDir(path.join(media, 'still'), path.join(dest, 'still'), '.webp')
+const clips = locked ? 0 : copyDir(clipFrom, path.join(dest, 'clip'), clipExt)
+if (locked) console.warn('catalogue/media is encrypted: staging WITHOUT exercise media')
 fs.copyFileSync(path.join(media, 'NOTICE.md'), path.join(dest, 'NOTICE.md'))
 fs.copyFileSync(path.join(media, 'LICENSE.md'), path.join(dest, 'LICENSE.md'))
 console.log(`media: ${stills} stills, ${clips} animations${appDir ? ' (app size)' : ''} -> ${path.relative(ROOT, out) || out}`)
