@@ -78,7 +78,7 @@ ${ctx.staging ? '<div class="rt-staging" role="note">Staging preview. Submission
 <main id="main">
 ${body}
 </main>
-<aside class="wrap rt-notice"><p>Routine texts are their authors', shared under the licence named on each page. ${esc(MEDIA_NOTICE)} <a href="${ctx.base}media/LICENSE.md">LICENSE.md</a>. <a href="${ctx.base}">All routines</a> · <a href="${ctx.base}submit/">Share yours</a> · <a href="https://github.com/ismaelthesilva/jfit/tree/main/routines" rel="noopener">Routines on GitHub</a></p></aside>
+<aside class="wrap rt-notice"><p>Routine texts are their authors', shared under the licence named on each page. ${esc(MEDIA_NOTICE)} <a href="${ctx.base}media/LICENSE.md">LICENSE.md</a>. <a href="${ctx.base}">All routines</a> · <a href="${ctx.base}submit/">Share yours</a> · <a href="https://github.com/ismaelthesilva/jfit-platform/tree/main/routines" rel="noopener">Routines on GitHub</a></p></aside>
 ${SITE_FOOTER}
 <script src="/site.js?v=${ctx.siteV}" defer></script>
 ${script ? `<script type="module" src="${ctx.base}assets/${script}?v=${ctx.v}"></script>` : ''}
