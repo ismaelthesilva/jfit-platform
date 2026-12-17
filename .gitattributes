@@ -5,3 +5,7 @@
 Dockerfile text eol=lf
 **/Dockerfile text eol=lf
 frontend/android/gradlew text eol=lf
+
+# Exercise media: encrypted in the repository (git-crypt). Unlock: git-crypt unlock <key>
+catalogue/media/still/** filter=git-crypt diff=git-crypt
+catalogue/media/clip/** filter=git-crypt diff=git-crypt
