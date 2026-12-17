@@ -493,14 +493,19 @@ describe('Create your own exercise', () => {
     expect(step()).toBe('c-new')
     await click(anchor('lib-new'))
     await settle(300)
-    expect(step()).toBe('c-name')
+    await reach('c-name')
+  }
+  // c-media has no field in the stand-in, so the tour passes it only after waiting for one. On a
+  // busy CI runner that outlasts the fixed settle, so wait for the step itself.
+  const reach = async id => {
+    for (let k = 0; k < 40 && step() !== id; k++) await settle(50)
+    expect(step()).toBe(id)
   }
   it('walks the real form, and Next past Create makes nothing', async () => {
     await toForm()
     for (const id of ['c-bp', 'c-eq', 'c-save']) {   // no media field in the stand-in: passed over
       await click(btn('Next'))
-      await settle(150)
-      expect(step()).toBe(id)
+      await reach(id)
     }
     await click(btn('Next'))
     await settle(300)
@@ -510,8 +515,10 @@ describe('Create your own exercise', () => {
   })
   it('the form’s own Create makes it, and the tour follows', async () => {
     await toForm()
-    for (let k = 0; k < 3; k++) await click(btn('Next'))
-    expect(step()).toBe('c-save')
+    for (const id of ['c-bp', 'c-eq', 'c-save']) {
+      await click(btn('Next'))
+      await reach(id)
+    }
     await click(anchor('cx-save'))
     await settle(300)
     expect(useStore.getState().S.customEx.map(c => c.id)).toEqual(['cmine'])
