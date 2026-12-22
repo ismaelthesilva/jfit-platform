@@ -4351,6 +4351,7 @@ export const PT_BR_OVERRIDES = {
   "Your account is view only: your trial or plan has ended.": "Sua conta está somente para leitura: o teste ou o plano terminou.",
   "Your plan has no room for another client. Add more clients to your plan.": "Seu plano não tem espaço para mais um cliente. Adicione clientes ao plano.",
   "Your trial or plan has ended. You can still see and export everything, and nothing is deleted. Choose a plan to make changes again.": "Seu teste ou plano terminou. Você ainda pode ver e exportar tudo, e nada é apagado. Escolha um plano para voltar a fazer alterações.",
+  "jFit on this phone is free. If your jFit account has Plus or Pro, connect it in Settings and your plan shows here.": "O jFit neste celular é grátis. Se a sua conta jFit tiver Plus ou Pro, conecte-a nos Ajustes e o seu plano aparece aqui.",
 }
 
 export default { ...pt, ...PT_BR_OVERRIDES }

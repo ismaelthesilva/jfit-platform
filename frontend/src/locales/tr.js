@@ -5939,4 +5939,5 @@ export default {
   "You already have a subscription. Change it under Manage subscription.": "Zaten bir aboneliğin var. Aboneliği yönet bölümünden değiştir.",
   "About jFit": "jFit hakkında",
   "jFit is developed by Base Logic Labs, based on openGym.": "jFit, openGym temel alınarak Base Logic Labs tarafından geliştirilmektedir.",
+  "jFit on this phone is free. If your jFit account has Plus or Pro, connect it in Settings and your plan shows here.": "Bu telefondaki jFit ücretsizdir. jFit hesabında Plus veya Pro varsa Ayarlar’dan bağla, planın burada görünür.",
 }

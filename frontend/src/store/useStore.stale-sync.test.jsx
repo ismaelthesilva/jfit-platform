@@ -204,9 +204,12 @@ describe('a pull answered after another account signed in', () => {
     await flush()
     const revA = call('GET', '/api/data/rev')
     expect(revA).toBeTruthy()
+    // B's sync is later than A's: without this both can fall in the same millisecond.
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 1000 })
     const b = await switchToB()
     await b.settle()
     const lastSynced = useStore.getState().sync.lastSynced
+    vi.useRealTimers()
     expect(lastSynced).not.toBe(synced)
     const from = calls.length
     answer(revA, { rev: 9 })

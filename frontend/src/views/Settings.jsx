@@ -1320,7 +1320,7 @@ export default function Settings({ page = null, find = null, via = null, entryKe
       {/* Who makes the app, and on the store builds a straight line to writing a review. A plain
           link, no pop-up asking for anything (App Store 5.6.1). */}
       <Section>
-        <Row icon="info" iconTint="var(--acc)" title={t('About jFit')} subtitle={t('jFit is developed by Base Logic Labs, based on openGym.')} />
+        <Row icon="info" iconTint="var(--acc)" title={t('About jFit')} accessory="chevron" onClick={() => nav('/about')} />
         {MOBILE && ios && <Row icon="star" iconTint="var(--orange)" title={t('Rate jFit on the App Store')} accessory="chevron"
           onClick={() => window.open('https://apps.apple.com/app/id6849490027?action=write-review', '_blank', 'noopener')} />}
         {play && <Row icon="star" iconTint="var(--orange)" title={t('Rate jFit on Google Play')} accessory="chevron"

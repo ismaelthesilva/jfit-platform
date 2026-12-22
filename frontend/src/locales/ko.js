@@ -5939,4 +5939,5 @@ export default {
   "You already have a subscription. Change it under Manage subscription.": "이미 구독 중입니다. 구독 관리에서 변경하세요.",
   "About jFit": "jFit 정보",
   "jFit is developed by Base Logic Labs, based on openGym.": "jFit은 openGym을 기반으로 Base Logic Labs에서 개발합니다.",
+  "jFit on this phone is free. If your jFit account has Plus or Pro, connect it in Settings and your plan shows here.": "이 휴대전화의 jFit은 무료입니다. jFit 계정에 Plus 또는 Pro가 있으면 설정에서 연결하세요. 요금제가 여기에 표시됩니다.",
 }

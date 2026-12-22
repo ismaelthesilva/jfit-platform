@@ -5939,4 +5939,5 @@ export default {
   "You already have a subscription. Change it under Manage subscription.": "आपकी सदस्यता पहले से है। उसे सदस्यता प्रबंधित करें में बदलें।",
   "About jFit": "jFit के बारे में",
   "jFit is developed by Base Logic Labs, based on openGym.": "jFit को Base Logic Labs ने openGym के आधार पर बनाया है।",
+  "jFit on this phone is free. If your jFit account has Plus or Pro, connect it in Settings and your plan shows here.": "इस फ़ोन पर jFit मुफ़्त है। अगर आपके jFit खाते में Plus या Pro है, तो उसे सेटिंग्स में जोड़ें और आपका प्लान यहाँ दिखेगा।",
 }

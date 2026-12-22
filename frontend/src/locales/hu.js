@@ -5942,4 +5942,5 @@ export default {
   "You already have a subscription. Change it under Manage subscription.": "Már van előfizetésed. Az Előfizetés kezelése alatt módosíthatod.",
   "About jFit": "A jFit névjegye",
   "jFit is developed by Base Logic Labs, based on openGym.": "A jFitet a Base Logic Labs fejleszti az openGym alapján.",
+  "jFit on this phone is free. If your jFit account has Plus or Pro, connect it in Settings and your plan shows here.": "A jFit ezen a telefonon ingyenes. Ha a jFit-fiókodban Plus vagy Pro van, csatlakoztasd a Beállításokban, és a csomagod itt jelenik meg.",
 }

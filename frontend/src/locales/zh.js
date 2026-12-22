@@ -5939,4 +5939,5 @@ export default {
   "You already have a subscription. Change it under Manage subscription.": "你已有订阅。请在“管理订阅”中更改。",
   "About jFit": "关于 jFit",
   "jFit is developed by Base Logic Labs, based on openGym.": "jFit 由 Base Logic Labs 基于 openGym 开发。",
+  "jFit on this phone is free. If your jFit account has Plus or Pro, connect it in Settings and your plan shows here.": "这部手机上的 jFit 是免费的。如果你的 jFit 账户有 Plus 或 Pro，请在设置中连接，你的方案就会显示在这里。",
 }

@@ -5904,4 +5904,5 @@ export default {
   "You already have a subscription. Change it under Manage subscription.": "Kamu sudah berlangganan. Ubah di Kelola langganan.",
   "About jFit": "Tentang jFit",
   "jFit is developed by Base Logic Labs, based on openGym.": "jFit dikembangkan oleh Base Logic Labs, berbasis openGym.",
+  "jFit on this phone is free. If your jFit account has Plus or Pro, connect it in Settings and your plan shows here.": "jFit di ponsel ini gratis. Jika akun jFit-mu memiliki Plus atau Pro, hubungkan di Pengaturan dan paketmu akan tampil di sini.",
 };

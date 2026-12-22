@@ -5905,4 +5905,5 @@ export default {
   "You already have a subscription. Change it under Manage subscription.": "Bạn đã có gói đăng ký. Hãy thay đổi trong Quản lý gói đăng ký.",
   "About jFit": "Giới thiệu jFit",
   "jFit is developed by Base Logic Labs, based on openGym.": "jFit được Base Logic Labs phát triển dựa trên openGym.",
+  "jFit on this phone is free. If your jFit account has Plus or Pro, connect it in Settings and your plan shows here.": "jFit trên điện thoại này miễn phí. Nếu tài khoản jFit của bạn có Plus hoặc Pro, hãy kết nối trong Cài đặt để gói của bạn hiện ở đây.",
 };

@@ -5905,4 +5905,5 @@ export default {
   "You already have a subscription. Change it under Manage subscription.": "Předplatné už máte. Změňte ho v části Spravovat předplatné.",
   "About jFit": "O aplikaci jFit",
   "jFit is developed by Base Logic Labs, based on openGym.": "jFit vyvíjí Base Logic Labs na základě openGym.",
+  "jFit on this phone is free. If your jFit account has Plus or Pro, connect it in Settings and your plan shows here.": "jFit v tomto telefonu je zdarma. Pokud má tvůj účet jFit plán Plus nebo Pro, připoj ho v Nastavení a plán se zobrazí tady.",
 }

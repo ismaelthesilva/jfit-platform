@@ -5939,4 +5939,5 @@ export default {
   "You already have a subscription. Change it under Manage subscription.": "Vous avez déjà un abonnement. Modifiez-le dans Gérer l’abonnement.",
   "About jFit": "À propos de jFit",
   "jFit is developed by Base Logic Labs, based on openGym.": "jFit est développé par Base Logic Labs, à partir d’openGym.",
+  "jFit on this phone is free. If your jFit account has Plus or Pro, connect it in Settings and your plan shows here.": "jFit sur ce téléphone est gratuit. Si ton compte jFit a Plus ou Pro, connecte-le dans les réglages et ta formule s’affiche ici.",
 }

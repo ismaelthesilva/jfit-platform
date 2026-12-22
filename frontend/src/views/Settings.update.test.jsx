@@ -199,7 +199,7 @@ describe('Settings: about', () => {
     mocks.android = mobile
     mocks.channel = channel
     await mount()
-    expect(row('About jFit').textContent).toContain('Base Logic Labs')
+    expect(row('About jFit')).toBeTruthy()
     for (const gone of ['Buy me a coffee', 'Ko-fi', 'GitHub Sponsors']) expect(row(gone)).toBeUndefined()
     expect(host.textContent).not.toContain('Gym visual')
     expect(!!row('Rate jFit on Google Play')).toBe(channel === 'play')

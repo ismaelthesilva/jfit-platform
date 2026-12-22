@@ -5943,4 +5943,5 @@ export default {
   "You already have a subscription. Change it under Manage subscription.": "У вас уже есть подписка. Измените её в разделе «Управление подпиской».",
   "About jFit": "О jFit",
   "jFit is developed by Base Logic Labs, based on openGym.": "jFit разработан Base Logic Labs на основе openGym.",
+  "jFit on this phone is free. If your jFit account has Plus or Pro, connect it in Settings and your plan shows here.": "jFit на этом телефоне бесплатен. Если в вашем аккаунте jFit есть Plus или Pro, подключите его в настройках, и тариф появится здесь.",
 }

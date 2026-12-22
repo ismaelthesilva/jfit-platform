@@ -4666,8 +4666,20 @@ button.wl-summary{width:100%;padding:0 0 10px;text-align:start;border-radius:var
 /* Home header: the logo and the way to "Meet Jackie" on one side, the plan and Settings on the other. */
 .hdr.home-hdr{align-items:center}
 .home-brand{display:flex;align-items:center;gap:10px}
-.home-hdr .chip{position:relative;margin:0}
-.home-hdr .chip::before{content:"";position:absolute;inset:-6px -2px}
+.jk-pill,.plan-pill{position:relative;border:0;border-radius:999px;font:inherit;font-weight:700;font-size:var(--fs-subhead);height:34px;cursor:pointer}
+.jk-pill::before,.plan-pill::before{content:"";position:absolute;inset:-5px -2px}
+.jk-pill{display:flex;align-items:center;gap:6px;padding:0 15px 0 13px;color:var(--label);background:linear-gradient(var(--surface),var(--surface)) padding-box,linear-gradient(120deg,var(--acc),#34d399 45%,#a78bfa) border-box;border:1.5px solid transparent;box-shadow:0 0 14px rgba(163,230,53,.35);box-shadow:0 0 14px color-mix(in srgb,var(--acc) 35%,transparent)}
+.jk-pill span{color:var(--acc)}
+.plan-pill{padding:0 13px;background:var(--surface-2);color:var(--label-2)}
+.plan-pill.plus{background:var(--acc);color:#000}
+.plan-pill.pro{background:linear-gradient(120deg,#fbbf24,#f59e0b);color:#000}
+
+/* About jFit (views/About.jsx). */
+.about-lead{font-size:var(--fs-title3,1.2rem);font-weight:600;line-height:1.4}
+.about-legal h2,.card.about-legal h2{color:var(--label);text-transform:none;font-size:1rem;margin:14px 0 6px}
+.about-legal p,.about-legal li{line-height:1.55;font-size:var(--fs-subhead);color:var(--label-2)}
+.about-legal ul{padding-inline-start:18px}
+.about-mit{white-space:pre-line;font-size:var(--fs-caption2)!important}
 
 /* Meet Jackie (views/Jackie.jsx). */
 .jk h2,.jk .card h2{color:var(--label);text-transform:none;font-size:var(--fs-title3,1.25rem);line-height:var(--lh-tight);margin:0 0 10px}

@@ -6018,4 +6018,5 @@ export default {
   "You already have a subscription. Change it under Manage subscription.": "আপনার ইতিমধ্যে একটি সাবস্ক্রিপশন আছে। সাবস্ক্রিপশন পরিচালনা থেকে তা বদলান।",
   "About jFit": "jFit সম্পর্কে",
   "jFit is developed by Base Logic Labs, based on openGym.": "jFit তৈরি করেছে Base Logic Labs, openGym-এর ভিত্তিতে।",
+  "jFit on this phone is free. If your jFit account has Plus or Pro, connect it in Settings and your plan shows here.": "এই ফোনে jFit ফ্রি। আপনার jFit অ্যাকাউন্টে Plus বা Pro থাকলে সেটিংস থেকে যুক্ত করুন, তাহলে আপনার প্ল্যান এখানে দেখাবে।",
 }

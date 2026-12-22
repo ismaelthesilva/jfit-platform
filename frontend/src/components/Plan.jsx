@@ -79,3 +79,10 @@ export function PlanRow() {
   if (!cloud || !plan) return null
   return <Row icon="personCircle" iconTint="var(--grey)" title={t('Your plan')} subtitle={planLine(plan)} onClick={openPlan} />
 }
+
+/** The Home chip of a phone with no account: says where a plan would come from, sells nothing. */
+export const localPlanSheet = () => useUI.getState().openSheet(close => <>
+  <h3>{t('Your plan')}</h3>
+  <div className="muted" style={{ marginBottom: 12, lineHeight: 1.5 }}>{t('jFit on this phone is free. If your jFit account has Plus or Pro, connect it in Settings and your plan shows here.')}</div>
+  <Button variant="primary" onClick={() => { close(); window.location.hash = '#/settings/account' }}>{t('Settings')}</Button>
+</>)

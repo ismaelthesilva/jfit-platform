@@ -34,7 +34,7 @@ import { SeasonDeco } from '../components/Seasonal.jsx'
 import { WrappedHomeCard } from '../components/WrappedEntry.jsx'
 import jfitLogo from '../assets/jfit-logo.png'
 import { usePlan } from '../store/usePlan.js'
-import { openPlan } from '../components/Plan.jsx'
+import { openPlan, localPlanSheet } from '../components/Plan.jsx'
 import { DeloadCard } from '../components/DeloadCard.jsx'
 import RecoveryHint from '../components/RecoveryHint.jsx'
 import { FastingLine } from '../components/SisterApps.jsx'
@@ -142,10 +142,13 @@ export default function Home() {
       <SeasonDeco spot="header-bats" />
       <div className="home-brand">
         <h1><img className="hdr-logo" src={jfitLogo} alt="jFit" /></h1>
-        <button type="button" className="chip nocap" onClick={() => nav('/jackie')}>Jackie</button>
+        <button type="button" className="jk-pill" onClick={() => nav('/jackie')}><span aria-hidden="true">✦</span>Jackie</button>
       </div>
       <div className="hdr-actions">
-        {(plan?.plan === 'plus' || plan?.plan === 'pro') && <button type="button" className="chip nocap" onClick={openPlan}>{plan.plan === 'pro' ? 'Pro' : 'Plus'}</button>}
+        {/* Without an account there is no plan to name: the phone on its own is free. */}
+        {plan?.plan === 'plus' || plan?.plan === 'pro'
+          ? <button type="button" className={'plan-pill ' + plan.plan} onClick={openPlan}>{plan.plan === 'pro' ? 'Pro' : 'Plus'}</button>
+          : <button type="button" className="plan-pill" onClick={plan ? openPlan : localPlanSheet}>Free</button>}
         <button className="iconbtn" data-tour="settings-gear" onClick={() => nav('/settings')} aria-label={trouble ? t('Settings') + ', ' + t('Connection problem') : t('Settings')}><Icon name="gear" />{trouble && <span className="tab-dot" aria-hidden="true" />}</button>
       </div>
     </div>
