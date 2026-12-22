@@ -58,7 +58,7 @@ afterEach(() => {
 })
 
 describe('Share with a friend', () => {
-  it('shares an opengym.ch/r link with a short text, without weights or name by default', async () => {
+  it('shares an app.jackiesouto.com routine link with a short text, without weights or name by default', async () => {
     const share = vi.fn(() => Promise.resolve())
     navigator.share = share
     shareRoutineSheet(push)
@@ -69,7 +69,7 @@ describe('Share with a friend', () => {
     await vi.waitFor(() => expect(share).toHaveBeenCalledTimes(1), { timeout: 5000 })
     const { url, text } = share.mock.calls[0][0]
     expect(text).toBe('Here’s my Push Day on jFit 💪')
-    expect(url.startsWith('https://opengym.ch/r#1.')).toBe(true)
+    expect(url.startsWith('https://app.jackiesouto.com/#/r/1.')).toBe(true)
     const data = await decodePayload(routinePayloadFromUrl(url))
     expect(data.routines[0].ex[0].weight).toBeUndefined()
     expect(data.from).toBeUndefined()

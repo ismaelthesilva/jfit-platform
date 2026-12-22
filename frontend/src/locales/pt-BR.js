@@ -2520,8 +2520,6 @@ export const PT_BR_OVERRIDES = {
   'In this app: enter the code on your jFit site in a browser, then pair the app again from Settings → Account there.': 'Neste aplicativo: digite o código no seu site jFit em um navegador e depois pareie o aplicativo de novo em Configurações → Conta lá.',
   'A recovery code from your admin goes here too.': 'Um código de recuperação do seu admin também vai aqui.',
   'Already in the loop: adds it again': 'Já está no ciclo: adiciona de novo',
-  'jFit is free: no ads, no subscriptions, no tracking. A coffee keeps it that way.': 'O jFit é grátis: sem anúncios, sem assinaturas, sem rastreamento. Um café ajuda a manter assim.',
-  'Buy me a coffee': 'Me pague um café',
   'A tiny body that lights up as you tick sets. Tap it for the details.': 'Um corpinho que acende a cada série marcada. Toque para ver os detalhes.',
   'Export as spreadsheet (CSV)': 'Exportar como planilha (CSV)',
   'One row per set, for Excel, Sheets, your coach or another app. jFit reads it back too.': 'Uma linha por série, para o Excel, o Sheets, seu treinador ou outro app. O jFit também lê de volta.',
@@ -3308,7 +3306,7 @@ export const PT_BR_OVERRIDES = {
   "Paired watches": "Relógios pareados",
   "Couldn’t reach your server. Try again in a moment.": "Não foi possível acessar seu servidor. Tente de novo daqui a pouco.",
   // --- the F-Droid build ---
-  "Wear OS watches talk to the phone through Google Play services, which F-Droid apps leave out. The APK from opengym.ch and the Google Play app have the watch link.": "Os relógios Wear OS falam com o celular através dos serviços do Google Play, que os aplicativos do F-Droid deixam de fora. O APK de opengym.ch e o aplicativo do Google Play têm a conexão com o relógio.",
+  "Wear OS watches talk to the phone through Google Play services, which F-Droid apps leave out.": "Os relógios Wear OS falam com o celular através dos serviços do Google Play, que os aplicativos do F-Droid deixam de fora.",
   // --- Settings → Modules (1.4.4) ---
   "Beginner to Elite for your main lifts, measured against your body weight.": "De Iniciante a Elite nos seus exercícios principais, medido em relação ao seu peso corporal.",
   "Change it anytime in Settings → Modules.": "Mude quando quiser em Configurações → Módulos.",
@@ -4217,9 +4215,7 @@ export const PT_BR_OVERRIDES = {
   'Checking…': 'Verificando…',
   'You have v{0}': 'Você está na v{0}',
   'You have the latest version.': 'Você está na versão mais recente.',
-  'Get the Android app': 'Baixar o app Android',
-  'Download the APK from opengym.ch': 'Baixe o APK em opengym.ch',
-  'The web app updates together with your server. The Android app installs its own updates from here.': 'O app web é atualizado junto com o seu servidor. O app Android instala as próprias atualizações por aqui.',
+  'The web app updates together with your server.': 'O app web é atualizado junto com o seu servidor.',
   'Checksum not available, so not installing': 'Checksum indisponível, por isso não instalamos',
   'Back online and synced with the server.': 'Online de novo e sincronizado com o servidor.',
   'The same patterns, different variations: enough overlap to progress, enough difference to stay fresh.': 'Os mesmos padrões, variações diferentes: sobreposição suficiente para progredir, diferença suficiente para não enjoar.',

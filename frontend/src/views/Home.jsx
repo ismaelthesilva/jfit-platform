@@ -33,6 +33,8 @@ import { programmeChip } from '../lib/programmes.js'
 import { SeasonDeco } from '../components/Seasonal.jsx'
 import { WrappedHomeCard } from '../components/WrappedEntry.jsx'
 import jfitLogo from '../assets/jfit-logo.png'
+import { usePlan } from '../store/usePlan.js'
+import { openPlan } from '../components/Plan.jsx'
 import { DeloadCard } from '../components/DeloadCard.jsx'
 import RecoveryHint from '../components/RecoveryHint.jsx'
 import { FastingLine } from '../components/SisterApps.jsx'
@@ -43,7 +45,7 @@ import { isOn } from '../lib/modules.js'
 export default function Home() {
   const nav = useNavigate()
   const S = useStore(s => s.S)
-  const user = useStore(s => s.user)
+  const plan = usePlan(s => s.plan)
   // The banner switched off and the sync stuck: a dot on the gear (Settings → Show connection status).
   const trouble = useConnectionTrouble()
   const [weekOffset, setWeekOffset] = useState(0)
@@ -136,10 +138,16 @@ export default function Home() {
   const splitDay = apartSessions.length > 1
 
   return <div className="narrow">
-    <div className="hdr">
+    <div className="hdr home-hdr">
       <SeasonDeco spot="header-bats" />
-      <div><h1>{user ? t('Hi {0}', user.name) : <img className="hdr-logo" src={jfitLogo} alt="jFit" />}</h1><div className="sub">{today.toLocaleDateString(dateLocale(), { weekday: 'long', day: 'numeric', month: 'long' })}</div></div>
-      <button className="iconbtn" data-tour="settings-gear" onClick={() => nav('/settings')} aria-label={trouble ? t('Settings') + ', ' + t('Connection problem') : t('Settings')}><Icon name="gear" />{trouble && <span className="tab-dot" aria-hidden="true" />}</button>
+      <div className="home-brand">
+        <h1><img className="hdr-logo" src={jfitLogo} alt="jFit" /></h1>
+        <button type="button" className="chip nocap" onClick={() => nav('/jackie')}>Jackie</button>
+      </div>
+      <div className="hdr-actions">
+        {(plan?.plan === 'plus' || plan?.plan === 'pro') && <button type="button" className="chip nocap" onClick={openPlan}>{plan.plan === 'pro' ? 'Pro' : 'Plus'}</button>}
+        <button className="iconbtn" data-tour="settings-gear" onClick={() => nav('/settings')} aria-label={trouble ? t('Settings') + ', ' + t('Connection problem') : t('Settings')}><Icon name="gear" />{trouble && <span className="tab-dot" aria-hidden="true" />}</button>
+      </div>
     </div>
     <TrainerNotice />
 

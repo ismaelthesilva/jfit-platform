@@ -10,7 +10,7 @@ import { inkIn } from './accent.js'
 export const FORMATS = { story: { width: 1080, height: 1920 }, square: { width: 1080, height: 1080 } }
 export const FORMAT_IDS = Object.keys(FORMATS)
 export const STYLE_IDS = ['dark', 'light']
-export const SITE = 'opengym.ch'
+export const SITE = 'jackiesouto.com'
 
 /**
  * The colours of a card, the app's own (index.css) in a fixed light or dark look, whatever the

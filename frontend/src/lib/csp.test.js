@@ -26,7 +26,7 @@ describe('web Content-Security-Policy', () => {
     expect(directive('img-src')).toContain('blob:')
     expect(directive('media-src')).toContain('blob:')
     // Only YouTube's privacy-enhanced player (components/YouTubeVideo.jsx), not even this origin.
-    expect(directive('frame-src')).toEqual(['https://www.youtube-nocookie.com'])
+    expect(directive('frame-src')).toEqual(['https://www.youtube-nocookie.com', 'https://fast.wistia.net'])
     expect(directive('frame-ancestors')).toEqual(["'none'"])
     expect(directive('object-src')).toEqual(["'none'"])
   })

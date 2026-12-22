@@ -8,7 +8,7 @@
 // package, and a PDF is a file anyone can pass on. So the source here is always imgSrc, on the
 // phone too, and every loaded file is decoded and refused when it is larger than 180 px on either
 // side (a fork or a build that pointed IMG_BASE at bigger files prints text instead). When a
-// catalogue picture is on the page, the licence's attribution goes at the end of it (MEDIA_CREDIT).
+// catalogue picture is on the page, no credit line is needed (the media are JFit's own).
 //
 // A custom exercise's own photo (or a video's poster frame) is the person's, and prints too.
 //
@@ -27,10 +27,6 @@ export const PRINT_PICTURES_TIMEOUT_MS = 8000
 // native bridge as one string.
 const CUSTOM_MAX_BYTES = 1.5 * 1024 * 1024
 const CONCURRENCY = 4
-
-// The attribution the media licence asks for, word for word as Settings shows it (agreement §8c),
-// so it is not translated.
-export const MEDIA_CREDIT = 'Exercise media © Aliaksandr Makatserchyk, Gym visual, gymvisual.com. Media licensed for use in openGym only.'
 
 // A grey square: the stand-in the layout check (scripts/pdf/render-samples.mjs) and the tests
 // print in place of every picture, so a page can be looked at without the licensed files.

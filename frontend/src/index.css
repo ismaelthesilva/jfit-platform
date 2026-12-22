@@ -4662,3 +4662,28 @@ button.wl-summary{width:100%;padding:0 0 10px;text-align:start;border-radius:var
 
 /* Add set / Warm-up / Remove: 44px tall, the leading glyph on the card's content edge; wrapped siblings share the same edge */
 .wk-add{min-height:44px;margin-inline-start:-14px}
+
+/* Home header: the logo and the way to "Meet Jackie" on one side, the plan and Settings on the other. */
+.hdr.home-hdr{align-items:center}
+.home-brand{display:flex;align-items:center;gap:10px}
+.home-hdr .chip{position:relative;margin:0}
+.home-hdr .chip::before{content:"";position:absolute;inset:-6px -2px}
+
+/* Meet Jackie (views/Jackie.jsx). */
+.jk h2,.jk .card h2{color:var(--label);text-transform:none;font-size:var(--fs-title3,1.25rem);line-height:var(--lh-tight);margin:0 0 10px}
+.jk p{line-height:1.55;margin:0 0 12px}
+.jk ul{margin:12px 0 0;padding-inline-start:18px;line-height:1.5}
+.jk-eyebrow{color:var(--acc);font-weight:700;font-size:var(--fs-subhead);margin-bottom:6px}
+.jk-hook{font-size:2rem;line-height:1.15;font-weight:800;letter-spacing:-.02em;margin:0 0 10px}
+.jk-sub{color:var(--label-2)}
+.jk-video{aspect-ratio:16/9;border-radius:16px;overflow:hidden;background:#000;margin:4px 0 16px}
+.jk-video iframe,.jk-video button{width:100%;height:100%;border:0}
+.jk-video button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;background:#000;color:#fff;font:inherit;font-weight:600}
+.jk-video button span{display:grid;place-items:center;width:64px;height:64px;border-radius:50%;background:var(--acc);color:#000;font-size:1.4rem}
+.jk .jk-h{margin:22px 0 10px}
+.jk-review img{display:block;width:100%;border-radius:10px;margin-bottom:10px}
+.jk-review blockquote{margin:4px 0 8px;line-height:1.5}
+.jk-stat{font-weight:800;font-size:1.25rem;color:var(--acc)}
+.jk-note{margin:2px 0 16px}
+.jk-facts{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;text-align:center}
+.jk-facts b{display:block;font-size:1.2rem}

@@ -29,7 +29,7 @@ import { clampIncline, hasIncline, clampLevel, hasLevel } from './incline.js'
 import { MUSCLES, MUSCLE_MODEL, inMuscleOrder } from './muscles.js'
 import { SG_NAME_MAX } from './superset-meta.js'
 import { esc, printShell, printDocument, probeMarks } from './print-doc.js'
-import { MEDIA_CREDIT, isPrintPicture, loadPrintPictures } from './print-pictures.js'
+import { isPrintPicture, loadPrintPictures } from './print-pictures.js'
 import { normalizeAliases } from './exercise-aliases.js'
 import { bundleProgramme, importedProgramme, programmeById, programmeRoutineIds, programmesOf, IMPORT_MAX_PROGRAMMES } from './programmes.js'
 
@@ -701,7 +701,6 @@ export function planPrintHTML(S, owner, { routineId, probe = false, pictures = n
     for (const r of routines) for (const e of r.ex || []) if (isPrintPicture(pictures[e.id])) pics[e.id] = pictures[e.id]
   }
   const grid = Object.keys(pics).length > 0
-  const credit = grid && Object.keys(pics).some(id => EXIDX[id] && !isCustomEx(EXIDX[id])) ? MEDIA_CREDIT : ''
   const lead = routineId ? '' : `<h3 class="sec-h">${esc(t('Routines'))}</h3>`
   const one = (r, i) => {
     const o = { bare: !!single, speedUnit, ticks: !!single, lead: i === 0 ? lead : '', m, key: 'r' + i, state: S }
@@ -716,7 +715,6 @@ export function planPrintHTML(S, owner, { routineId, probe = false, pictures = n
     title, kicker: single ? t('Routine') : t('Training plan'), facts, owner, date: todayISO(),
     body: (routineId ? '' : weekHTML(S, m)) + body,
     css: PLAN_CSS + (grid ? GRID_CSS : ''),
-    credit,
   })
 }
 
