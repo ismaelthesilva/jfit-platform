@@ -1,7 +1,14 @@
 <?xml version="1.0" encoding="utf-8" ?>
-<!-- Only with -PplayWithoutBackgroundLocation (app/build.gradle): the Play build without
-     background location, should Google Play refuse its declaration for the gym reminder. -->
+<!-- Only with -PplayWithoutBackgroundLocation (app/build.gradle, on in gradle.properties): the
+     Play build without the gym reminder. Location serves nothing else, so all of it goes, with the
+     reminder's location service, and Google Play asks for no location declaration. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
     <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" tools:node="remove" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" tools:node="remove" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" tools:node="remove" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" tools:node="remove" />
+    <application>
+        <service android:name="com.jackiesouto.jfit.GymScanService" tools:node="remove" />
+    </application>
 </manifest>

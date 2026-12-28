@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { t } from '../lib/i18n.js'
 import { appIconState, setAppIcon } from '../lib/app-icon.js'
+import { platformNow } from '../lib/platform-now.js'
 import { APP_ICON_VARIANTS, offeredIcons } from '../lib/app-icon-variants.js'
 import { seasonNow } from '../lib/season-clock.js'
 import { useUI } from '../store/useUI.js'
@@ -43,7 +44,8 @@ export default function AppIconRow() {
       {offeredIcons(seasonNow(), state.name).map(v => (
         <button key={v.id} type="button" role="radio" aria-checked={v.id === state.name} disabled={busy}
           className={'app-icon' + (v.id === state.name ? ' on' : '')} onClick={() => pick(v.id)} aria-label={t(v.name)}>
-          <img src={`app-icons/${v.id}.png`} alt="" width="56" height="56" draggable="false" />
+          {/* The iPhone's original icon is the green one (AppIcon.appiconset). */}
+          <img src={`app-icons/${v.id === 'default' && platformNow() === 'ios' ? 'neon' : v.id}.png`} alt="" width="56" height="56" draggable="false" />
         </button>
       ))}
     </div>

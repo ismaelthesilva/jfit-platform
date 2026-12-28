@@ -152,6 +152,9 @@ describe('a watch\'s rest event', () => {
     return startWatchSync({ useStore: store, useUI: { getState: u.getState, subscribe: () => () => {} } })
   }
   it('+15 there moves the phone\'s end; Skip there skips here (with its time, for the next hold\'s count-in)', async () => {
+    // The link stamps the running rest with the real clock: pinned before the events, or they
+    // count as older than it once the calendar passes T.
+    vi.useFakeTimers({ now: T - 2000, toFake: ['Date'] })
     const S = S1(), u = ui()
     const stop = await linked(u, S)
     applyEvents([{ id: 'r1', type: 'rest', wid: 'w1', endsAt: T + 75_000, at: T - 1000 }], () => ({ S }), T)
@@ -165,6 +168,7 @@ describe('a watch\'s rest event', () => {
     applyEvents([{ id: 'r3', type: 'rest', wid: 'w2', endsAt: T + 99_000, at: T }], () => ({ S }), T)
     expect(u.calls).toHaveLength(2)
     stop()
+    vi.useRealTimers()
   })
 })
 
